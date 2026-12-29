@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"aegis-go/internal/platform"
 	"gopkg.in/yaml.v3"
+	"witchtrial-go/internal/platform"
 )
 
 type Manifest struct {

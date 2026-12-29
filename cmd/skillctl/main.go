@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"aegis-go/internal/hotplug/skill"
+	"witchtrial-go/internal/hotplug/skill"
 )
 
-const version = "aegis-skillctl v0.1.0"
+const version = "witchtrial-skillctl v0.1.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -22,8 +22,8 @@ func main() {
 		return
 	}
 
-	defaultSkillsDir := envOr("AEGIS_SKILLS_DIR", "./skills")
-	defaultIndexPath := envOr("AEGIS_SKILLS_INDEX", filepath.Join(defaultSkillsDir, "index.json"))
+	defaultSkillsDir := envOr("WITCHTRIAL_SKILLS_DIR", "./skills")
+	defaultIndexPath := envOr("WITCHTRIAL_SKILLS_INDEX", filepath.Join(defaultSkillsDir, "index.json"))
 
 	switch os.Args[1] {
 	case "reindex":

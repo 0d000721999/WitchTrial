@@ -248,6 +248,7 @@ type SchedulerConfig struct {
 	StarvationThresholdSec   int          `yaml:"starvation_threshold_sec"`
 	MaxRoundsPerChallenge    int          `yaml:"max_rounds_per_challenge"`
 	MultiFlagProbeMultiplier float64      `yaml:"multi_flag_probe_multiplier"`
+	EnableHints              bool         `yaml:"enable_hints"`
 	Helper                   HelperConfig `yaml:"helper"`
 }
 
@@ -305,7 +306,7 @@ func Default() Config {
 			EpochSoftTokenRatio:   0.65,
 			EpochHardTokenCap:     160000,
 			EpochMaxSteps:         40,
-			HandoffMaxChars:       800,
+			HandoffMaxChars:       1600,
 			BootstrapRecentFacts:  15,
 		},
 		Scheduler: SchedulerConfig{
@@ -317,6 +318,7 @@ func Default() Config {
 			StarvationThresholdSec:   2700,
 			MaxRoundsPerChallenge:    4,
 			MultiFlagProbeMultiplier: 2.0,
+			EnableHints:              true,
 			Helper: HelperConfig{
 				Enabled:                 true,
 				MaxSteps:                12,
@@ -336,7 +338,7 @@ func Default() Config {
 			EnableMCP:       true,
 			SkillsDir:       "./skills",
 			SkillsIndexPath: "./skills/index.json",
-			MCPSocketPath:   "/run/aegis/mcpd.sock",
+			MCPSocketPath:   "/run/witchtrial/mcpd.sock",
 			MCPRegistryPath: "./configs/mcp-registry.yaml",
 		},
 	}
@@ -363,17 +365,31 @@ func Load(path string) (Config, error) {
 }
 
 func applyEnvOverrides(cfg *Config) error {
-	if v := os.Getenv("AEGIS_WORKSPACE_DIR"); v != "" {
+	if v := os.Getenv("WITCHTRIAL_WORKSPACE_DIR"); v != "" {
 		cfg.Runtime.WorkspaceDir = v
 	}
-	if v := os.Getenv("AEGIS_DEADLINE_SEC"); v != "" {
+	if v := os.Getenv("WITCHTRIAL_DEADLINE_SEC"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return fmt.Errorf("invalid AEGIS_DEADLINE_SEC %q", v)
+			return fmt.Errorf("invalid WITCHTRIAL_DEADLINE_SEC %q", v)
 		}
 		cfg.Runtime.DeadlineSec = n
 	}
-	if v := os.Getenv("AEGIS_PLATFORM_MODE"); v != "" {
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_MAX_SLOTS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return fmt.Errorf("invalid WITCHTRIAL_MAX_SLOTS %q", v)
+		}
+		cfg.Scheduler.MaxSlots = n
+	}
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_ENABLE_HINTS")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid WITCHTRIAL_ENABLE_HINTS %q", v)
+		}
+		cfg.Scheduler.EnableHints = b
+	}
+	if v := os.Getenv("WITCHTRIAL_PLATFORM_MODE"); v != "" {
 		cfg.Platform.Mode = v
 	}
 	if v := firstEnvValue("BENCHMARK_BASE_URL", "BENCHMARK_API_BASE_URL", "TSEC_BASE_URL", "TSECBENCH_BASE_URL"); v != "" {
@@ -382,16 +398,16 @@ func applyEnvOverrides(cfg *Config) error {
 	if v := firstEnvValue("BENCHMARK_TOKEN", "BENCHMARK_API_TOKEN", "TSEC_TOKEN", "TSECBENCH_TOKEN"); v != "" {
 		cfg.Platform.Token = v
 	}
-	if v := os.Getenv("AEGIS_SKILLS_DIR"); v != "" {
+	if v := os.Getenv("WITCHTRIAL_SKILLS_DIR"); v != "" {
 		cfg.Hotplug.SkillsDir = v
 	}
-	if v := os.Getenv("AEGIS_SKILLS_INDEX"); v != "" {
+	if v := os.Getenv("WITCHTRIAL_SKILLS_INDEX"); v != "" {
 		cfg.Hotplug.SkillsIndexPath = v
 	}
-	if v := os.Getenv("AEGIS_MCP_SOCKET"); v != "" {
+	if v := os.Getenv("WITCHTRIAL_MCP_SOCKET"); v != "" {
 		cfg.Hotplug.MCPSocketPath = v
 	}
-	if v := os.Getenv("AEGIS_MCP_REGISTRY"); v != "" {
+	if v := os.Getenv("WITCHTRIAL_MCP_REGISTRY"); v != "" {
 		cfg.Hotplug.MCPRegistryPath = v
 	}
 	if err := applyModelEnvOverrides(cfg); err != nil {
@@ -402,43 +418,43 @@ func applyEnvOverrides(cfg *Config) error {
 
 // applyModelEnvOverrides lets hosted deployments keep model endpoints, model
 // names, and limits out of the image and inject them as environment variables.
-// AEGIS_LLM_* applies to both tiers; AEGIS_FAST_* / AEGIS_DEEP_* override one tier.
+// WITCHTRIAL_LLM_* applies to both tiers; WITCHTRIAL_FAST_* / WITCHTRIAL_DEEP_* override one tier.
 func applyModelEnvOverrides(cfg *Config) error {
-	if v := firstEnvValue("AEGIS_LLM_PROTOCOL", "LLM_PROTOCOL", "MODEL_PROTOCOL"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_PROTOCOL", "LLM_PROTOCOL", "MODEL_PROTOCOL"); v != "" {
 		v = normalizeProtocol(v, "", "")
 		cfg.Models.FastTier.Protocol = v
 		cfg.Models.DeepTier.Protocol = v
 	}
-	if v := firstEnvValue("AEGIS_LLM_BASE_URL", "LLM_BASE_URL", "MODEL_BASE_URL", "API_BASE_URL", "OPENAI_BASE_URL", "DEEPSEEK_BASE_URL", "ANTHROPIC_BASE_URL"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_BASE_URL", "LLM_BASE_URL", "MODEL_BASE_URL", "API_BASE_URL", "OPENAI_BASE_URL", "DEEPSEEK_BASE_URL", "ANTHROPIC_BASE_URL"); v != "" {
 		cfg.Models.FastTier.BaseURL = v
 		cfg.Models.DeepTier.BaseURL = v
 	}
-	if v := firstEnvValue("AEGIS_LLM_MODEL", "LLM_MODEL", "MODEL_NAME", "OPENAI_MODEL", "DEEPSEEK_MODEL", "ANTHROPIC_MODEL"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_MODEL", "LLM_MODEL", "MODEL_NAME", "OPENAI_MODEL", "DEEPSEEK_MODEL", "ANTHROPIC_MODEL"); v != "" {
 		cfg.Models.FastTier.Model = v
 		cfg.Models.DeepTier.Model = v
 	}
-	if v := firstEnvValue("AEGIS_LLM_API_KEY", "LLM_API_KEY", "MODEL_API_KEY", "API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_API_KEY", "LLM_API_KEY", "MODEL_API_KEY", "API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY"); v != "" {
 		v = sanitizeAPIKey(v)
 		cfg.Models.FastTier.APIKey = v
 		cfg.Models.DeepTier.APIKey = v
 	}
-	if v := firstEnvValue("AEGIS_LLM_MAX_TOKENS", "LLM_MAX_TOKENS", "MAX_OUTPUT_TOKENS", "MAX_TOKENS"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_MAX_TOKENS", "LLM_MAX_TOKENS", "MAX_OUTPUT_TOKENS", "MAX_TOKENS"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return fmt.Errorf("invalid AEGIS_LLM_MAX_TOKENS %q", v)
+			return fmt.Errorf("invalid WITCHTRIAL_LLM_MAX_TOKENS %q", v)
 		}
 		cfg.Models.FastTier.MaxTokens = n
 		cfg.Models.DeepTier.MaxTokens = n
 	}
-	if v := firstEnvValue("AEGIS_LLM_CONTEXT_WINDOW", "LLM_CONTEXT_WINDOW", "CONTEXT_WINDOW"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_CONTEXT_WINDOW", "LLM_CONTEXT_WINDOW", "CONTEXT_WINDOW"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return fmt.Errorf("invalid AEGIS_LLM_CONTEXT_WINDOW %q", v)
+			return fmt.Errorf("invalid WITCHTRIAL_LLM_CONTEXT_WINDOW %q", v)
 		}
 		cfg.Models.FastTier.ContextWindow = n
 		cfg.Models.DeepTier.ContextWindow = n
 	}
-	if v := firstEnvValue("AEGIS_LLM_MODELS", "LLM_MODELS", "MODEL_FALLBACKS", "SOLVER_LLM_MODELS"); v != "" {
+	if v := firstEnvValue("WITCHTRIAL_LLM_MODELS", "LLM_MODELS", "MODEL_FALLBACKS", "SOLVER_LLM_MODELS"); v != "" {
 		cfg.Models.FallbackModels = parseModelList(v)
 	}
 
@@ -446,8 +462,8 @@ func applyModelEnvOverrides(cfg *Config) error {
 		prefix string
 		tier   *ModelTierConfig
 	}{
-		{"AEGIS_FAST_", &cfg.Models.FastTier},
-		{"AEGIS_DEEP_", &cfg.Models.DeepTier},
+		{"WITCHTRIAL_FAST_", &cfg.Models.FastTier},
+		{"WITCHTRIAL_DEEP_", &cfg.Models.DeepTier},
 	}
 	for _, o := range tierOverrides {
 		if v := strings.TrimSpace(os.Getenv(o.prefix + "PROTOCOL")); v != "" {
@@ -501,17 +517,17 @@ func applyHostedModelDefaults(cfg *Config) {
 		}
 	}
 	if cfg.Models.FastTier.APIKey == "" && cfg.Models.FastTier.APIKeyEnv == "" {
-		if v := discoverEnvKey("AEGIS_LLM_API_KEY"); v != "" {
+		if v := discoverEnvKey("WITCHTRIAL_LLM_API_KEY"); v != "" {
 			cfg.Models.FastTier.APIKey = v
 			cfg.Models.DeepTier.APIKey = v
 		}
 	} else if cfg.Models.FastTier.APIKey == "" && cfg.Models.FastTier.ResolveAPIKey() == "" {
-		if v := discoverEnvKey("AEGIS_LLM_API_KEY"); v != "" {
+		if v := discoverEnvKey("WITCHTRIAL_LLM_API_KEY"); v != "" {
 			cfg.Models.FastTier.APIKey = v
 			cfg.Models.DeepTier.APIKey = v
 		}
 	}
-	explicitProtocol := firstEnvValue("AEGIS_LLM_PROTOCOL", "LLM_PROTOCOL", "MODEL_PROTOCOL") != ""
+	explicitProtocol := firstEnvValue("WITCHTRIAL_LLM_PROTOCOL", "LLM_PROTOCOL", "MODEL_PROTOCOL") != ""
 	for _, tier := range tiers {
 		if tier.BaseURL == "" {
 			tier.BaseURL = defaultHostedBaseURL(tier.Protocol, tier.Model)
@@ -530,7 +546,7 @@ func applyHostedModelDefaults(cfg *Config) {
 		}
 	}
 	if len(cfg.Models.FallbackModels) == 0 {
-		cfg.Models.FallbackModels = parseModelList(firstEnvValue("AEGIS_LLM_MODELS", "LLM_MODELS", "MODEL_FALLBACKS", "SOLVER_LLM_MODELS"))
+		cfg.Models.FallbackModels = parseModelList(firstEnvValue("WITCHTRIAL_LLM_MODELS", "LLM_MODELS", "MODEL_FALLBACKS", "SOLVER_LLM_MODELS"))
 	}
 }
 
@@ -685,7 +701,7 @@ func validateModelTier(name string, m ModelTierConfig) error {
 		return fmt.Errorf("%s.protocol %q unsupported", name, m.Protocol)
 	}
 	if m.Model == "" {
-		return fmt.Errorf("%s.model must not be empty (set AEGIS_LLM_MODEL or AEGIS_FAST_MODEL/AEGIS_DEEP_MODEL)", name)
+		return fmt.Errorf("%s.model must not be empty (set WITCHTRIAL_LLM_MODEL or WITCHTRIAL_FAST_MODEL/WITCHTRIAL_DEEP_MODEL)", name)
 	}
 	if m.ContextWindow <= 0 {
 		return fmt.Errorf("%s.context_window must be > 0", name)

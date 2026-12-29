@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"aegis-go/internal/core"
+	"witchtrial-go/internal/core"
 )
 
 func TestTelemetryPluginEventsAndSummary(t *testing.T) {

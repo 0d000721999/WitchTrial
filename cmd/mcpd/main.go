@@ -10,14 +10,14 @@ import (
 	"syscall"
 	"time"
 
-	"aegis-go/internal/hotplug/mcp"
+	"witchtrial-go/internal/hotplug/mcp"
 )
 
-const version = "aegis-mcpd v0.1.0"
+const version = "witchtrial-mcpd v0.1.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
-	configPath := flag.String("config", envOr("AEGIS_MCP_REGISTRY", "./configs/mcp-registry.yaml"), "path to mcp-registry.yaml")
+	configPath := flag.String("config", envOr("WITCHTRIAL_MCP_REGISTRY", "./configs/mcp-registry.yaml"), "path to mcp-registry.yaml")
 	validateConfig := flag.String("validate-config", "", "validate registry yaml and exit")
 	reapInterval := flag.Duration("reap-interval", 10*time.Second, "idle reaper sweep interval")
 	flag.Parse()

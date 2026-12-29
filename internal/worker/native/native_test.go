@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	actx "aegis-go/internal/context"
-	"aegis-go/internal/core"
-	"aegis-go/internal/memory"
-	"aegis-go/internal/platform"
-	"aegis-go/internal/platform/mock"
+	actx "witchtrial-go/internal/context"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/memory"
+	"witchtrial-go/internal/platform"
+	"witchtrial-go/internal/platform/mock"
 )
 
 func TestAnthropicProviderProtocolAndCacheBreakpoints(t *testing.T) {
@@ -122,7 +122,7 @@ func TestOpenAIProviderProtocol(t *testing.T) {
 		SystemPrompt:   actx.DefaultSystemPrompt,
 		Tools:          tools,
 		Messages:       []Message{{Role: RoleUser, Content: "go"}},
-		PrefixCacheKey: "aegis-c1",
+		PrefixCacheKey: "witchtrial-c1",
 	})
 	if err != nil {
 		t.Fatalf("OpenAI Complete: %v", err)
@@ -189,7 +189,7 @@ func TestOpenAIProviderNegotiatesTokenLimitsAndDropsPromptCacheKey(t *testing.T)
 		Model:          "deepseek-chat",
 		Messages:       []Message{{Role: RoleUser, Content: "go"}},
 		MaxTokens:      16384,
-		PrefixCacheKey: "aegis-c1",
+		PrefixCacheKey: "witchtrial-c1",
 	})
 	if err != nil {
 		t.Fatalf("Complete: %v", err)
@@ -1103,5 +1103,53 @@ func TestHandoffPersistsNextStepAndRequiresProgressContent(t *testing.T) {
 		if !strings.Contains(combined.String(), want) {
 			t.Fatalf("expected facts.jsonl to contain %q, got:\n%s", want, combined.String())
 		}
+	}
+}
+
+func TestStallTrackerOscillationAndLowYield(t *testing.T) {
+	var st stallTracker
+	// A -> B -> A -> B -> A oscillation within the sliding window of 6.
+	if got := st.observe("cmdA", 1, []byte("errA")); got != 1 {
+		t.Fatalf("step 1: got %d, want 1", got)
+	}
+	if got := st.observe("cmdB", 1, []byte("errB")); got != 1 {
+		t.Fatalf("step 2: got %d, want 1", got)
+	}
+	if got := st.observe("cmdA", 1, []byte("errA")); got != 2 {
+		t.Fatalf("step 3 (oscillation A): got %d, want 2", got)
+	}
+	if got := st.observe("cmdB", 1, []byte("errB")); got != 2 {
+		t.Fatalf("step 4 (oscillation B): got %d, want 2", got)
+	}
+	if got := st.observe("cmdA", 1, []byte("errA")); got != 3 {
+		t.Fatalf("step 5 (3rd A in window): got %d, want 3", got)
+	}
+
+	// Low-yield streak counter resets on substantive progress.
+	for i := 1; i <= 8; i++ {
+		if got := st.observeYield(false); got != i {
+			t.Fatalf("lowYield step %d: got %d", i, got)
+		}
+	}
+	if got := st.observeYield(true); got != 0 {
+		t.Fatalf("expected lowYield reset to 0, got %d", got)
+	}
+	st.reset()
+	if got := st.observe("cmdA", 1, []byte("errA")); got != 1 {
+		t.Fatalf("after reset: got %d, want 1", got)
+	}
+}
+
+func TestFormatEnvNoteIncludesWordlistsAndCVELib(t *testing.T) {
+	set := parseEnvToolSet("python3\nnuclei\nobjdump\nPY:pwn requests\nWL:/opt/witchtrial/wordlists\nCVE:/root/nuclei-templates/http/cves\n")
+	note := formatEnvironmentNote(set)
+	if !strings.Contains(note, "wordlists=/opt/witchtrial/wordlists") {
+		t.Fatalf("expected wordlists path in env note, got: %s", note)
+	}
+	if !strings.Contains(note, "cve_lib=/root/nuclei-templates/http/cves") {
+		t.Fatalf("expected cve library path in env note, got: %s", note)
+	}
+	if !strings.Contains(note, "witchtrial-cve") {
+		t.Fatalf("expected lookup hint in env note, got: %s", note)
 	}
 }

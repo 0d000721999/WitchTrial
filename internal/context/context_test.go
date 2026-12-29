@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"aegis-go/internal/core"
-	"aegis-go/internal/memory"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/memory"
 )
 
 func TestFrozenPrefixAndDrift(t *testing.T) {

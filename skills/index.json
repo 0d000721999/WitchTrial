@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": "2026-12-26T05:43:35.8294256Z",
+  "generated_at": "2026-12-29T10:01:59.9115316Z",
   "skills": [
     {
       "id": "cloud/aws-attack",
@@ -333,6 +333,7 @@
         "aes",
         "ecb",
         "cbc",
+        "cbc-mac",
         "padding-oracle",
         "stream",
         "nonce-reuse",
@@ -346,6 +347,8 @@
       "triggers": [
         "aes",
         "cbc",
+        "cbc-mac",
+        "mac",
         "ecb",
         "xor",
         "keystream",
@@ -359,7 +362,7 @@
         "length-extension"
       ],
       "summary": "Attack AES block modes, stream/nonce reuse, weak PRNGs, hash constructions, and LWE/lattice challenges.",
-      "token_estimate": 897,
+      "token_estimate": 1149,
       "path": "crypto/symmetric-prng-lattice/SKILL.md"
     },
     {
@@ -497,7 +500,7 @@
         "escape"
       ],
       "summary": "Bypass application-level command/keyword blacklists, PHP disable_functions/open_basedir, XSS filters/CSP, and file-extension checks.",
-      "token_estimate": 954,
+      "token_estimate": 955,
       "path": "evasion/filter-bypass/SKILL.md"
     },
     {
@@ -770,7 +773,7 @@
         "topology"
       ],
       "summary": "Orchestrate multi-hop penetration challenges with a compact topology ledger, one-shot parallel enumeration, time-boxed hops, and flag harvesting at every stage.",
-      "token_estimate": 1178,
+      "token_estimate": 1376,
       "path": "intranet/multi-stage-playbook/SKILL.md"
     },
     {
@@ -1519,6 +1522,40 @@
       "path": "web/command-injection/SKILL.md"
     },
     {
+      "id": "web/cve-nuclei-repro",
+      "domain": "web",
+      "title": "CVE Fingerprint \u0026 nuclei-templates Reproduction",
+      "tags": [
+        "cve",
+        "nuclei",
+        "nuclei-templates",
+        "template",
+        "yaml",
+        "fingerprint",
+        "product",
+        "version",
+        "poc",
+        "replay",
+        "exploit"
+      ],
+      "triggers": [
+        "cve",
+        "nuclei",
+        "template",
+        "yaml",
+        "product",
+        "version",
+        "fingerprint",
+        "framework",
+        "patch",
+        "advisory",
+        "exploit"
+      ],
+      "summary": "Identify the product/version, locate the exact nuclei http/cves YAML with witchtrial-cve, and replay it with curl or a single nuclei template instead of blind payload guessing.",
+      "token_estimate": 1145,
+      "path": "web/cve-nuclei-repro/SKILL.md"
+    },
+    {
       "id": "web/deserialization",
       "domain": "web",
       "title": "Insecure Deserialization (PHP/Java/Python/Node/.NET)",
@@ -1613,7 +1650,7 @@
         "redirect"
       ],
       "summary": "Fast HTTP fingerprinting, hidden endpoint discovery, JS/source leakage, and multi-flag enumeration via curl/httpx.",
-      "token_estimate": 595,
+      "token_estimate": 666,
       "path": "web/http-triage/SKILL.md"
     },
     {
@@ -1732,7 +1769,8 @@
         "django",
         "wordpress",
         "log4j",
-        "cve"
+        "cve",
+        "nuclei"
       ],
       "triggers": [
         "source",
@@ -1746,10 +1784,11 @@
         "framework",
         "version",
         "cve",
+        "nuclei",
         "error"
       ],
       "summary": "Recover leaked source/config, abuse debug endpoints, and fingerprint frameworks for known CVE exploitation.",
-      "token_estimate": 927,
+      "token_estimate": 1004,
       "path": "web/source-framework-cve/SKILL.md"
     },
     {

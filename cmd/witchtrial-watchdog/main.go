@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	version          = "witchtrial-watchdog v2.4.0"
+	version          = "witchtrial-watchdog v2.6.0"
 	exitCodeQuotaKey = 75
 	exitCodeConfig   = 78
 )
@@ -98,14 +98,14 @@ func (p *keyPool) markExhausted(now time.Time) {
 
 func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
-	engineBin := flag.String("engine", defaultEngineBin(), "path to aegis-engine binary")
-	configPath := flag.String("config", defaultConfigPath(), "path to aegis.yaml")
-	workspaceDir := flag.String("workspace", envOr("AEGIS_WORKSPACE_DIR", "./workspace"), "workspace dir for --resume-dir")
-	deadlineSec := flag.Int("deadline-sec", envIntOr("AEGIS_DEADLINE_SEC", 28800), "hard deadline in seconds")
+	engineBin := flag.String("engine", defaultEngineBin(), "path to witchtrial-engine binary")
+	configPath := flag.String("config", defaultConfigPath(), "path to witchtrial.yaml")
+	workspaceDir := flag.String("workspace", envOr("WITCHTRIAL_WORKSPACE_DIR", "./workspace"), "workspace dir for --resume-dir")
+	deadlineSec := flag.Int("deadline-sec", envIntOr("WITCHTRIAL_DEADLINE_SEC", 28800), "hard deadline in seconds")
 	graceBufferSec := flag.Int("grace-buffer-sec", 90, "soft deadline buffer before sending SIGTERM")
 	killGraceSec := flag.Int("kill-grace-sec", 60, "seconds after SIGTERM before SIGKILL")
-	keyEnv := flag.String("key-env", envOr("AEGIS_KEY_ENV", "AEGIS_LLM_API_KEY"), "env var name for rotated API key")
-	keyPoolCSV := flag.String("key-pool", os.Getenv("AEGIS_API_KEY_POOL"), "comma-separated API keys for rotation")
+	keyEnv := flag.String("key-env", envOr("WITCHTRIAL_KEY_ENV", "WITCHTRIAL_LLM_API_KEY"), "env var name for rotated API key")
+	keyPoolCSV := flag.String("key-pool", os.Getenv("WITCHTRIAL_API_KEY_POOL"), "comma-separated API keys for rotation")
 	keyCooldownSec := flag.Int("key-cooldown-sec", 300, "cooldown seconds after exit(75)")
 	experimentTag := flag.String("experiment", "", "optional experiment tag forwarded to engine")
 	flag.Parse()
@@ -124,7 +124,7 @@ func main() {
 		fmt.Fprintf(logOut, format+"\n", args...)
 	}
 	hosted := strings.TrimSpace(os.Getenv("BENCHMARK_BASE_URL")) != "" && strings.TrimSpace(os.Getenv("BENCHMARK_TOKEN")) != ""
-	logf("aegis-watchdog: version=%s hosted=%t deadline_sec=%d config=%s workspace=%s", version, hosted, *deadlineSec, *configPath, *workspaceDir)
+	logf("witchtrial-watchdog: version=%s hosted=%t deadline_sec=%d config=%s workspace=%s", version, hosted, *deadlineSec, *configPath, *workspaceDir)
 
 	var softDeadline time.Time
 	if *deadlineSec > 0 {
@@ -141,7 +141,7 @@ func main() {
 			return
 		}
 		if !softDeadline.IsZero() && time.Now().After(softDeadline) {
-			fmt.Fprintln(os.Stderr, "aegis-watchdog: soft deadline reached, exiting")
+			fmt.Fprintln(os.Stderr, "witchtrial-watchdog: soft deadline reached, exiting")
 			return
 		}
 
@@ -161,7 +161,7 @@ func main() {
 		if !pool.empty() {
 			key, waitDur := pool.current(time.Now())
 			if waitDur > 0 {
-				fmt.Fprintf(os.Stderr, "aegis-watchdog: all keys cooling down; waiting %s\n", waitDur.Round(time.Second))
+				fmt.Fprintf(os.Stderr, "witchtrial-watchdog: all keys cooling down; waiting %s\n", waitDur.Round(time.Second))
 				if !sleepCtx(rootCtx, waitDur) {
 					return
 				}
@@ -170,7 +170,7 @@ func main() {
 		}
 
 		if err := cmd.Start(); err != nil {
-			fmt.Fprintf(os.Stderr, "aegis-watchdog: start engine failed: %v\n", err)
+			fmt.Fprintf(os.Stderr, "witchtrial-watchdog: start engine failed: %v\n", err)
 			backoff := backoffFor(consecutiveCrashes)
 			consecutiveCrashes++
 			if !sleepCtx(rootCtx, backoff) {
@@ -198,50 +198,50 @@ func main() {
 		select {
 		case err := <-waitCh:
 			if err == nil {
-				logf("aegis-watchdog: engine exited cleanly (code 0)")
+				logf("witchtrial-watchdog: engine exited cleanly (code 0)")
 				return
 			}
 			code := exitCodeOf(err)
 			if code == exitCodeConfig {
 				if hosted {
-					logf("aegis-watchdog: engine reported a configuration error (exit=78); keeping hosted sandbox alive and retrying in 60s")
+					logf("witchtrial-watchdog: engine reported a configuration error (exit=78); keeping hosted sandbox alive and retrying in 60s")
 					if !sleepCtx(rootCtx, hostedRetryWait(softDeadline, 60*time.Second)) {
 						return
 					}
 					continue
 				}
-				logf("aegis-watchdog: engine reported a fatal configuration error (exit=78); not restarting")
+				logf("witchtrial-watchdog: engine reported a fatal configuration error (exit=78); not restarting")
 				os.Exit(exitCodeConfig)
 			}
 			if code == exitCodeQuotaKey {
 				if pool.empty() {
 					if hosted {
-						logf("aegis-watchdog: engine reported model API quota/auth (exit=75); keeping hosted sandbox alive and retrying in 60s")
+						logf("witchtrial-watchdog: engine reported model API quota/auth (exit=75); keeping hosted sandbox alive and retrying in 60s")
 						if !sleepCtx(rootCtx, hostedRetryWait(softDeadline, 60*time.Second)) {
 							return
 						}
 						continue
 					}
-					logf("aegis-watchdog: engine exhausted the model API quota/auth (exit=75) and no key pool is configured; exiting")
+					logf("witchtrial-watchdog: engine exhausted the model API quota/auth (exit=75) and no key pool is configured; exiting")
 					os.Exit(exitCodeQuotaKey)
 				}
-				logf("aegis-watchdog: engine exited with 75 (quota/auth); rotating API key")
+				logf("witchtrial-watchdog: engine exited with 75 (quota/auth); rotating API key")
 				pool.markExhausted(time.Now())
 				consecutiveCrashes = 0
 				continue
 			}
 			backoff := backoffFor(consecutiveCrashes)
 			consecutiveCrashes++
-			logf("aegis-watchdog: engine crashed (exit=%d); restarting in %s", code, backoff)
+			logf("witchtrial-watchdog: engine crashed (exit=%d); restarting in %s", code, backoff)
 			if !sleepCtx(rootCtx, backoff) {
 				return
 			}
 		case <-deadlineTimer:
-			fmt.Fprintln(os.Stderr, "aegis-watchdog: soft deadline reached; sending SIGTERM to engine")
+			fmt.Fprintln(os.Stderr, "witchtrial-watchdog: soft deadline reached; sending SIGTERM to engine")
 			terminateChild(cmd, waitCh, time.Duration(*killGraceSec)*time.Second)
 			return
 		case <-rootCtx.Done():
-			fmt.Fprintln(os.Stderr, "aegis-watchdog: received shutdown signal; forwarding to engine")
+			fmt.Fprintln(os.Stderr, "witchtrial-watchdog: received shutdown signal; forwarding to engine")
 			terminateChild(cmd, waitCh, time.Duration(*killGraceSec)*time.Second)
 			return
 		}
@@ -270,7 +270,7 @@ func terminateChild(cmd *exec.Cmd, waitCh <-chan error, grace time.Duration) {
 	select {
 	case <-waitCh:
 	case <-time.After(grace):
-		fmt.Fprintln(os.Stderr, "aegis-watchdog: engine did not exit within grace period; sending SIGKILL")
+		fmt.Fprintln(os.Stderr, "witchtrial-watchdog: engine did not exit within grace period; sending SIGKILL")
 		_ = cmd.Process.Kill()
 		<-waitCh
 	}
@@ -317,28 +317,28 @@ func setEnv(env []string, key, val string) []string {
 }
 
 func defaultConfigPath() string {
-	if v := strings.TrimSpace(os.Getenv("AEGIS_CONFIG")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_CONFIG")); v != "" {
 		return v
 	}
-	for _, candidate := range []string{"./configs/aegis.yaml", "/etc/aegis/aegis.yaml"} {
+	for _, candidate := range []string{"./configs/witchtrial.yaml", "/etc/witchtrial/witchtrial.yaml"} {
 		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
 			return candidate
 		}
 	}
-	return "/etc/aegis/aegis.yaml"
+	return "/etc/witchtrial/witchtrial.yaml"
 }
 
 func defaultEngineBin() string {
 	if exe, err := os.Executable(); err == nil {
-		sibling := filepath.Join(filepath.Dir(exe), "aegis-engine")
+		sibling := filepath.Join(filepath.Dir(exe), "witchtrial-engine")
 		if st, err := os.Stat(sibling); err == nil && !st.IsDir() {
 			return sibling
 		}
 	}
-	if st, err := os.Stat("/usr/local/bin/aegis-engine"); err == nil && !st.IsDir() {
-		return "/usr/local/bin/aegis-engine"
+	if st, err := os.Stat("/usr/local/bin/witchtrial-engine"); err == nil && !st.IsDir() {
+		return "/usr/local/bin/witchtrial-engine"
 	}
-	return "aegis-engine"
+	return "witchtrial-engine"
 }
 
 func envOr(k, fallback string) string {

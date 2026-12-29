@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"aegis-go/internal/core"
-	"aegis-go/internal/memory"
-	"aegis-go/internal/platform"
-	"aegis-go/internal/platform/mock"
-	"aegis-go/internal/worker/native"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/memory"
+	"witchtrial-go/internal/platform"
+	"witchtrial-go/internal/platform/mock"
+	"witchtrial-go/internal/worker/native"
 )
 
 type funcWorker struct {
@@ -364,5 +364,130 @@ func TestHelperFourGatesAndCongestionDenial(t *testing.T) {
 	ok, reason = sched.EvaluateHelperGates(validReq)
 	if ok || !strings.Contains(reason, "HELPER_DENIED_CONGESTION") {
 		t.Fatalf("expected low-budget denial, got ok=%v reason=%q", ok, reason)
+	}
+}
+
+type hintMockSource struct {
+	*mock.Source
+	mu        sync.Mutex
+	hints     map[string]string
+	hintCalls map[string]int
+}
+
+func (h *hintMockSource) GetHint(_ context.Context, code string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hintCalls[code]++
+	return h.hints[code], nil
+}
+
+func TestSchedulerFetchesHintOnDeepStall(t *testing.T) {
+	ws := t.TempDir()
+	rt := core.NewRuntime(core.RuntimeOptions{MaxTokenBudget: 10_000_000, MaxSlots: 1})
+	ss, err := memory.OpenStateStore(ws, "run-hint")
+	if err != nil {
+		t.Fatalf("OpenStateStore: %v", err)
+	}
+	specs := []mock.ChallengeSpec{
+		{Challenge: platform.Challenge{UniqueCode: "crypto-1", Title: "Crypto 1", Category: "crypto", FlagCount: 1}, Flags: []string{"f1"}},
+	}
+	src := &hintMockSource{
+		Source:    mock.New(1, specs, mock.FaultConfig{}),
+		hints:     map[string]string{"crypto-1": "Try CBC-MAC length extension."},
+		hintCalls: map[string]int{},
+	}
+
+	var sawHintInDeep bool
+	fastW := funcWorker{fn: func(_ context.Context, p native.RunParams) (native.RunOutcome, error) {
+		if len(p.Challenge.Hints) != 0 {
+			t.Errorf("expected no hint in fast round 1, got %v", p.Challenge.Hints)
+		}
+		return native.RunOutcome{ChallengeID: p.Challenge.UniqueCode, HasProgress: false, StopReason: "stalled", EpochsCompleted: 1}, nil
+	}}
+	deepW := funcWorker{fn: func(_ context.Context, p native.RunParams) (native.RunOutcome, error) {
+		for _, h := range p.Challenge.Hints {
+			if strings.Contains(h, "CBC-MAC") {
+				sawHintInDeep = true
+			}
+		}
+		return native.RunOutcome{ChallengeID: p.Challenge.UniqueCode, Solved: true, CorrectFlags: 1, TotalFlags: 1, StopReason: "solved"}, nil
+	}}
+
+	cfg := DefaultConfig()
+	cfg.MaxSlots = 1
+	cfg.WorkspaceDir = ws
+	cfg.MaxRoundsPerChallenge = 3
+	cfg.EnableHints = true
+	cfg.RetryBackoffBase = 5 * time.Millisecond
+	cfg.Phase1Probe = time.Second
+	cfg.Phase2Deep = time.Second
+
+	sched := New(rt, src, ss, fastW, deepW, stubHelperExec{}, cfg)
+	if err := sched.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !sawHintInDeep {
+		t.Fatal("expected deep worker to receive fetched platform hint")
+	}
+	if src.hintCalls["crypto-1"] != 1 {
+		t.Fatalf("expected exactly 1 GetHint call, got %d", src.hintCalls["crypto-1"])
+	}
+	ledger, err := memory.OpenLedger(ws, "crypto-1")
+	if err != nil {
+		t.Fatalf("OpenLedger: %v", err)
+	}
+	facts, err := ledger.ActiveFacts(20)
+	if err != nil {
+		t.Fatalf("ActiveFacts: %v", err)
+	}
+	foundFact := false
+	for _, f := range facts {
+		if strings.Contains(f.Content, "PLATFORM HINT: Try CBC-MAC length extension.") {
+			foundFact = true
+		}
+	}
+	if !foundFact {
+		t.Fatalf("expected PLATFORM HINT persisted in ledger facts, got %+v", facts)
+	}
+}
+
+func TestSchedulerAdaptiveMaxSlotsOnPlatformLimit(t *testing.T) {
+	ws := t.TempDir()
+	rt := core.NewRuntime(core.RuntimeOptions{MaxTokenBudget: 10_000_000, MaxSlots: 4})
+	ss, err := memory.OpenStateStore(ws, "run-adapt")
+	if err != nil {
+		t.Fatalf("OpenStateStore: %v", err)
+	}
+	specs := []mock.ChallengeSpec{
+		{Challenge: platform.Challenge{UniqueCode: "c1", Title: "C1", Category: "web", FlagCount: 1}, Flags: []string{"f1"}},
+		{Challenge: platform.Challenge{UniqueCode: "c2", Title: "C2", Category: "web", FlagCount: 1}, Flags: []string{"f2"}},
+		{Challenge: platform.Challenge{UniqueCode: "c3", Title: "C3", Category: "web", FlagCount: 1}, Flags: []string{"f3"}},
+		{Challenge: platform.Challenge{UniqueCode: "c4", Title: "C4", Category: "web", FlagCount: 1}, Flags: []string{"f4"}},
+	}
+	// Platform only allows 2 active containers while scheduler is configured for 4.
+	src := mock.New(2, specs, mock.FaultConfig{})
+
+	fastW := funcWorker{fn: func(_ context.Context, p native.RunParams) (native.RunOutcome, error) {
+		time.Sleep(40 * time.Millisecond)
+		return native.RunOutcome{ChallengeID: p.Challenge.UniqueCode, Solved: true, CorrectFlags: 1, TotalFlags: 1, StopReason: "solved"}, nil
+	}}
+
+	cfg := DefaultConfig()
+	cfg.MaxSlots = 4
+	cfg.WorkspaceDir = ws
+	cfg.RetryBackoffBase = 5 * time.Millisecond
+	cfg.Phase1Probe = time.Second
+
+	sched := New(rt, src, ss, fastW, fastW, stubHelperExec{}, cfg)
+	if err := sched.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := sched.EffectiveMaxSlots(); got > 2 || got < 1 {
+		t.Fatalf("expected EffectiveMaxSlots to adapt to <=2, got %d", got)
+	}
+	for code, st := range sched.States() {
+		if st != StateSolved {
+			t.Fatalf("expected %s solved, got %s", code, st)
+		}
 	}
 }

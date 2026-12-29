@@ -1,15 +1,15 @@
 # WitchTrial hosted sandbox configuration baked into the TSecBench image.
 # No secrets or provider endpoints are stored here. Provide at runtime:
-#   AEGIS_LLM_BASE_URL  converted gateway base URL, e.g. http://api.deepseek.com.tsecbench.gw/v1
-#   AEGIS_LLM_MODEL     exact whitelisted model name
-#   AEGIS_LLM_API_KEY   model gateway API key (or set AEGIS_KEY_ENV / AEGIS_API_KEY_POOL)
-# Optional overrides: AEGIS_LLM_PROTOCOL (openai|anthropic), AEGIS_LLM_MAX_TOKENS,
-# AEGIS_LLM_CONTEXT_WINDOW, AEGIS_FAST_* and AEGIS_DEEP_* per-tier variants.
+#   WITCHTRIAL_LLM_BASE_URL  converted gateway base URL, e.g. http://api.deepseek.com.tsecbench.gw/v1
+#   WITCHTRIAL_LLM_MODEL     exact whitelisted model name
+#   WITCHTRIAL_LLM_API_KEY   model gateway API key (or set WITCHTRIAL_KEY_ENV / WITCHTRIAL_API_KEY_POOL)
+# Optional overrides: WITCHTRIAL_LLM_PROTOCOL (openai|anthropic), WITCHTRIAL_LLM_MAX_TOKENS,
+# WITCHTRIAL_LLM_CONTEXT_WINDOW, WITCHTRIAL_FAST_* and WITCHTRIAL_DEEP_* per-tier variants.
 # BENCHMARK_BASE_URL and BENCHMARK_TOKEN are auto-injected by the platform;
 # never set them manually in the Agent environment-variable form.
 
 runtime:
-  workspace_dir: "/var/lib/aegis/workspace"
+  workspace_dir: "/var/lib/witchtrial/workspace"
   deadline_sec: 28800
   graceful_shutdown_sec: 90
   max_token_budget: 1000000000
@@ -24,7 +24,7 @@ models:
     protocol: "openai"
     model: ""
     base_url: ""
-    api_key_env: "AEGIS_LLM_API_KEY"
+    api_key_env: "WITCHTRIAL_LLM_API_KEY"
     context_window: 128000
     max_tokens: 16384
     temperature: 0.2
@@ -32,7 +32,7 @@ models:
     protocol: "openai"
     model: ""
     base_url: ""
-    api_key_env: "AEGIS_LLM_API_KEY"
+    api_key_env: "WITCHTRIAL_LLM_API_KEY"
     context_window: 128000
     max_tokens: 16384
     temperature: 0.2
@@ -46,11 +46,11 @@ context:
   epoch_soft_token_ratio: 0.65
   epoch_hard_token_cap: 160000
   epoch_max_steps: 100
-  handoff_max_chars: 800
+  handoff_max_chars: 1600
   bootstrap_recent_facts: 15
 
 scheduler:
-  max_slots: 3
+  max_slots: 6
   phase1_probe_sec: 600
   extend_slice_sec: 600
   max_continuous_sec: 2400
@@ -58,6 +58,7 @@ scheduler:
   starvation_threshold_sec: 2700
   max_rounds_per_challenge: 4
   multi_flag_probe_multiplier: 2.0
+  enable_hints: true
   helper:
     enabled: true
     max_steps: 12
@@ -74,7 +75,7 @@ loop_guard:
 hotplug:
   enable_skills: true
   enable_mcp: false
-  skills_dir: "/opt/aegis/skills"
-  skills_index_path: "/opt/aegis/skills/index.json"
-  mcp_socket_path: "/run/aegis/mcpd.sock"
-  mcp_registry_path: "/etc/aegis/mcp-registry.yaml"
+  skills_dir: "/opt/witchtrial/skills"
+  skills_index_path: "/opt/witchtrial/skills/index.json"
+  mcp_socket_path: "/run/witchtrial/mcpd.sock"
+  mcp_registry_path: "/etc/witchtrial/mcp-registry.yaml"

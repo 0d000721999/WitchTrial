@@ -55,3 +55,9 @@ type ChallengeSource interface {
 	SubmitResult(ctx context.Context, code string, value string) (SubmitOutcome, error)
 	CloseChallenge(ctx context.Context, code string) error
 }
+
+// HintSource is an optional interface implemented by platforms that expose a
+// challenge hint endpoint (e.g. TSecBench GET /openapi/v1/challenges/hint).
+type HintSource interface {
+	GetHint(ctx context.Context, code string) (string, error)
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build Windows WSL bridge shims next to aegis-engine.exe so Linux binary
+# Build Windows WSL bridge shims next to witchtrial-engine.exe so Linux binary
 # analysis tools (objdump/readelf/nm/strings/gdb) work from Git Bash PATH.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"

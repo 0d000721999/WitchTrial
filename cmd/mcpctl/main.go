@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"aegis-go/internal/hotplug/mcp"
+	"witchtrial-go/internal/hotplug/mcp"
 )
 
-const version = "aegis-mcpctl v0.1.0"
+const version = "witchtrial-mcpctl v0.1.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -24,7 +24,7 @@ func main() {
 		return
 	}
 
-	socketDefault := envOr("AEGIS_MCP_SOCKET", "/run/aegis/mcpd.sock")
+	socketDefault := envOr("WITCHTRIAL_MCP_SOCKET", "/run/witchtrial/mcpd.sock")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 

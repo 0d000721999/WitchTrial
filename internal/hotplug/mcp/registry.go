@@ -52,7 +52,7 @@ func LoadRegistry(path string) (Registry, error) {
 
 func (r *Registry) ApplyDefaults() {
 	if strings.TrimSpace(r.SocketPath) == "" {
-		r.SocketPath = "/run/aegis/mcpd.sock"
+		r.SocketPath = "/run/witchtrial/mcpd.sock"
 	}
 	if r.DefaultStartTimeoutSec <= 0 {
 		r.DefaultStartTimeoutSec = 15

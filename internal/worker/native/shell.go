@@ -46,7 +46,7 @@ func (e *LocalShellExecutor) windowsBashPath() string {
 	if e.ShellPath != "" {
 		return e.ShellPath
 	}
-	if p := os.Getenv("AEGIS_SHELL_BIN"); p != "" {
+	if p := os.Getenv("WITCHTRIAL_SHELL_BIN"); p != "" {
 		return p
 	}
 	for _, candidate := range []string{

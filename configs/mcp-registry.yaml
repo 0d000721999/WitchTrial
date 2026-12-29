@@ -1,4 +1,4 @@
-socket_path: "/run/aegis/mcpd.sock"
+socket_path: "/run/witchtrial/mcpd.sock"
 default_start_timeout_sec: 15
 default_stop_grace_sec: 5
 
@@ -19,7 +19,7 @@ servers:
     max_concurrent: 1
     description: "Headless browser for dynamic DOM/JS cases only"
   cve-search-mcp:
-    command: ["/opt/venv/bin/cve-search-mcp", "--db", "/opt/aegis/data/cve.sqlite", "--stdio"]
+    command: ["/opt/venv/bin/cve-search-mcp", "--db", "/opt/witchtrial/data/cve.sqlite", "--stdio"]
     idle_ttl_sec: 180
     max_concurrent: 3
     description: "Offline read-only CVE and version fingerprint lookup"

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"aegis-go/internal/platform"
+	"witchtrial-go/internal/platform"
 )
 
 func TestMockFaultInjectionAndSlots(t *testing.T) {

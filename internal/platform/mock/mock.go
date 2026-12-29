@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"aegis-go/internal/platform"
+	"witchtrial-go/internal/platform"
 )
 
 type FaultConfig struct {

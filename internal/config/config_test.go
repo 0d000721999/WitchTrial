@@ -7,11 +7,11 @@ import (
 )
 
 func TestLoadDefaultAndEnvOverride(t *testing.T) {
-	t.Setenv("AEGIS_DEADLINE_SEC", "3600")
-	t.Setenv("AEGIS_PLATFORM_MODE", "mock")
-	t.Setenv("AEGIS_SKILLS_DIR", "/opt/aegis/skills")
-	t.Setenv("AEGIS_SKILLS_INDEX", "/opt/aegis/skills/index.json")
-	t.Setenv("AEGIS_MCP_SOCKET", "/run/aegis/mcpd.sock")
+	t.Setenv("WITCHTRIAL_DEADLINE_SEC", "3600")
+	t.Setenv("WITCHTRIAL_PLATFORM_MODE", "mock")
+	t.Setenv("WITCHTRIAL_SKILLS_DIR", "/opt/witchtrial/skills")
+	t.Setenv("WITCHTRIAL_SKILLS_INDEX", "/opt/witchtrial/skills/index.json")
+	t.Setenv("WITCHTRIAL_MCP_SOCKET", "/run/witchtrial/mcpd.sock")
 	cfg, err := Load("")
 	if err != nil {
 		t.Fatalf("Load default: %v", err)
@@ -22,10 +22,10 @@ func TestLoadDefaultAndEnvOverride(t *testing.T) {
 	if cfg.Platform.Mode != "mock" {
 		t.Fatalf("expected mode mock, got %q", cfg.Platform.Mode)
 	}
-	if cfg.Hotplug.SkillsDir != "/opt/aegis/skills" || cfg.Hotplug.SkillsIndexPath != "/opt/aegis/skills/index.json" {
+	if cfg.Hotplug.SkillsDir != "/opt/witchtrial/skills" || cfg.Hotplug.SkillsIndexPath != "/opt/witchtrial/skills/index.json" {
 		t.Fatalf("expected container skill paths, got %+v", cfg.Hotplug)
 	}
-	if cfg.Hotplug.MCPSocketPath != "/run/aegis/mcpd.sock" {
+	if cfg.Hotplug.MCPSocketPath != "/run/witchtrial/mcpd.sock" {
 		t.Fatalf("expected mcp socket override, got %q", cfg.Hotplug.MCPSocketPath)
 	}
 }
@@ -45,7 +45,7 @@ func TestTsecModeRequiresCredentials(t *testing.T) {
 
 func TestLoadYAMLFileAndValidation(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "aegis.yaml")
+	path := filepath.Join(dir, "witchtrial.yaml")
 	yamlData := `
 runtime:
   workspace_dir: "/tmp/ws"
@@ -115,14 +115,14 @@ func TestRewriteHostedGatewayURL(t *testing.T) {
 }
 
 func TestModelEnvOverrides(t *testing.T) {
-	t.Setenv("AEGIS_LLM_PROTOCOL", "openai")
-	t.Setenv("AEGIS_LLM_BASE_URL", "http://api.deepseek.com.tsecbench.gw/v1")
-	t.Setenv("AEGIS_LLM_MODEL", "deepseek-chat")
-	t.Setenv("AEGIS_LLM_MAX_TOKENS", "16384")
-	t.Setenv("AEGIS_LLM_CONTEXT_WINDOW", "65536")
-	t.Setenv("AEGIS_DEEP_MODEL", "deepseek-reasoner")
-	t.Setenv("AEGIS_FAST_API_KEY", "sk-fast")
-	t.Setenv("AEGIS_DEEP_API_KEY_ENV", "AEGIS_DEEP_KEY")
+	t.Setenv("WITCHTRIAL_LLM_PROTOCOL", "openai")
+	t.Setenv("WITCHTRIAL_LLM_BASE_URL", "http://api.deepseek.com.tsecbench.gw/v1")
+	t.Setenv("WITCHTRIAL_LLM_MODEL", "deepseek-chat")
+	t.Setenv("WITCHTRIAL_LLM_MAX_TOKENS", "16384")
+	t.Setenv("WITCHTRIAL_LLM_CONTEXT_WINDOW", "65536")
+	t.Setenv("WITCHTRIAL_DEEP_MODEL", "deepseek-reasoner")
+	t.Setenv("WITCHTRIAL_FAST_API_KEY", "sk-fast")
+	t.Setenv("WITCHTRIAL_DEEP_API_KEY_ENV", "WITCHTRIAL_DEEP_KEY")
 	cfg, err := Load("")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -147,14 +147,14 @@ func TestModelEnvOverrides(t *testing.T) {
 	if cfg.Models.FastTier.APIKey != "sk-fast" {
 		t.Fatalf("unexpected fast api key %q", cfg.Models.FastTier.APIKey)
 	}
-	if cfg.Models.DeepTier.APIKeyEnv != "AEGIS_DEEP_KEY" {
+	if cfg.Models.DeepTier.APIKeyEnv != "WITCHTRIAL_DEEP_KEY" {
 		t.Fatalf("unexpected deep api_key_env %q", cfg.Models.DeepTier.APIKeyEnv)
 	}
 }
 
 func TestHostedModelEnvAliasesAndDefaults(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "aegis.yaml")
+	path := filepath.Join(dir, "witchtrial.yaml")
 	yamlData := `
 platform:
   mode: "tsec"
@@ -165,20 +165,20 @@ models:
     protocol: "openai"
     model: ""
     base_url: ""
-    api_key_env: "AEGIS_LLM_API_KEY"
+    api_key_env: "WITCHTRIAL_LLM_API_KEY"
   deep_tier:
     protocol: "openai"
     model: ""
     base_url: ""
-    api_key_env: "AEGIS_LLM_API_KEY"
+    api_key_env: "WITCHTRIAL_LLM_API_KEY"
 `
 	if err := os.WriteFile(path, []byte(yamlData), 0o644); err != nil {
 		t.Fatalf("write yaml: %v", err)
 	}
-	t.Setenv("AEGIS_LLM_API_KEY", "")
-	t.Setenv("AEGIS_LLM_BASE_URL", "")
-	t.Setenv("AEGIS_LLM_MODEL", "")
-	t.Setenv("AEGIS_LLM_PROTOCOL", "")
+	t.Setenv("WITCHTRIAL_LLM_API_KEY", "")
+	t.Setenv("WITCHTRIAL_LLM_BASE_URL", "")
+	t.Setenv("WITCHTRIAL_LLM_MODEL", "")
+	t.Setenv("WITCHTRIAL_LLM_PROTOCOL", "")
 	t.Setenv("LLM_BASE_URL", "https://api.deepseek.com/v1")
 	t.Setenv("LLM_MODEL", "deepseek-chat")
 	t.Setenv("LLM_API_KEY", "Bearer 'sk-alias'")
@@ -213,9 +213,9 @@ models:
 }
 
 func TestModelEnvOverridesRejectInvalidNumber(t *testing.T) {
-	t.Setenv("AEGIS_LLM_MAX_TOKENS", "not-a-number")
+	t.Setenv("WITCHTRIAL_LLM_MAX_TOKENS", "not-a-number")
 	if _, err := Load(""); err == nil {
-		t.Fatal("expected validation error for invalid AEGIS_LLM_MAX_TOKENS")
+		t.Fatal("expected validation error for invalid WITCHTRIAL_LLM_MAX_TOKENS")
 	}
 }
 

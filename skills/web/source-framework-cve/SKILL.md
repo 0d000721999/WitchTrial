@@ -2,8 +2,8 @@
 id: web/source-framework-cve
 title: Source Leaks, Debug Endpoints & Framework CVEs
 domain: web
-tags: [source-leak, git, env, debug, actuator, spring, thinkphp, laravel, flask, django, wordpress, log4j, cve]
-triggers: [source, backup, git, env, debug, swagger, actuator, phpinfo, framework, version, cve, error]
+tags: [source-leak, git, env, debug, actuator, spring, thinkphp, laravel, flask, django, wordpress, log4j, cve, nuclei]
+triggers: [source, backup, git, env, debug, swagger, actuator, phpinfo, framework, version, cve, nuclei, error]
 summary: Recover leaked source/config, abuse debug endpoints, and fingerprint frameworks for known CVE exploitation.
 ---
 # Source Leaks, Debug Endpoints & Framework CVEs
@@ -46,6 +46,7 @@ Check common paths with `curl -sk`:
 | Grafana/Prometheus/Consul/etcd | default ports 3000/9090/8500/2379, unauth dashboards/config |
 
 - Always verify version first (`/actuator/info`, `Server` header, `readme.txt`, `CHANGELOG`) before firing a CVE payload.
+- Once you know the product/version, use the local nuclei index first: `witchtrial-cve "<product>"` or `witchtrial-cve CVE-YYYY-NNNNN`; read the matched YAML and replay with curl/Python or a single `nuclei -duc -u http://TARGET -t <yaml>`. Never scan the full template tree. See skill `web/cve-nuclei-repro`.
 - Use offline `cve-search-mcp` if available: `mcpctl call cve-search-mcp <tool> '{"query":"<product> <version>"}'`.
 
 ## 4. Post-Exploitation & Flag Hunt

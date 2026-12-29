@@ -61,5 +61,5 @@ hotplug:
   enable_mcp: true
   skills_dir: "./skills"
   skills_index_path: "./skills/index.json"
-  mcp_socket_path: "/run/aegis/mcpd.sock"
+  mcp_socket_path: "/run/witchtrial/mcpd.sock"
   mcp_registry_path: "./configs/mcp-registry.yaml"

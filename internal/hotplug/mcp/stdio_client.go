@@ -200,7 +200,7 @@ func (c *StdioClient) initialize(ctx context.Context) error {
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
 		"clientInfo": map[string]any{
-			"name":    "aegis-mcpd",
+			"name":    "witchtrial-mcpd",
 			"version": "0.1.0",
 		},
 	})

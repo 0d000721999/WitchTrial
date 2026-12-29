@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"aegis-go/internal/platform"
+	"witchtrial-go/internal/platform"
 )
 
 const (
@@ -319,6 +319,28 @@ func (s *Source) CloseChallenge(ctx context.Context, code string) error {
 		return err
 	}
 	return nil
+}
+
+// GetHint fetches the optional platform hint for a challenge.
+// Returns empty string and nil error when the challenge has no hint.
+func (s *Source) GetHint(ctx context.Context, code string) (string, error) {
+	q := url.Values{}
+	q.Set("unique_code", code)
+	body, err := s.do(ctx, http.MethodGet, "/openapi/v1/challenges/hint", q, nil)
+	if err != nil {
+		return "", err
+	}
+	var payload struct {
+		UniqueCode string  `json:"unique_code"`
+		Hint       *string `json:"hint"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return "", fmt.Errorf("tsec: decode hint response: %w", err)
+	}
+	if payload.Hint == nil {
+		return "", nil
+	}
+	return strings.TrimSpace(*payload.Hint), nil
 }
 
 func (s *Source) do(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, error) {

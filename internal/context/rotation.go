@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"aegis-go/internal/memory"
+	"witchtrial-go/internal/memory"
 )
 
 type RotationConfig struct {
@@ -22,7 +22,7 @@ func DefaultRotationConfig() RotationConfig {
 		SoftTokenRatio:       0.65,
 		HardTokenCap:         160000,
 		MaxSteps:             40,
-		HandoffMaxChars:      800,
+		HandoffMaxChars:      1600,
 		BootstrapRecentFacts: 15,
 	}
 }
@@ -67,7 +67,7 @@ func (c RotationConfig) ShouldRotate(currentInputTokens int64, stepsInEpoch int)
 // right before rotation so the full KV cache is reused for summarization.
 func CompactionPrompt(maxChars int) string {
 	if maxChars <= 0 {
-		maxChars = 800
+		maxChars = 1600
 	}
 	return fmt.Sprintf(`Epoch boundary reached. Produce a concise structured handoff memo in at most %d characters using ONLY these five sections:
 1. Verified Facts (cite fact IDs and episodes.log line numbers; never invent offsets/ports/parameters)

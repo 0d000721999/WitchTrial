@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"aegis-go/internal/core"
+	"witchtrial-go/internal/core"
 )
 
 type fakeBackend struct {

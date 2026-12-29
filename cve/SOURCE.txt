@@ -1,0 +1,5 @@
+upstream=https://github.com/projectdiscovery/nuclei-templates
+commit=e5f19e6144135e107962bb943231413796fd7fe7
+path=http/cves
+note=full http/cves installed by scripts/install-nuclei-cves.sh; extras are hand-written yaml only
+extras=

@@ -35,6 +35,7 @@ curl -skI -m 10 "$T/" | rg -i 'server|x-powered|location|set-cookie|via|x-'
 
 ## 4. Tool Selection
 - `curl`/Python `httpx` first; launch `browser-mcp` only for JS-heavy SPA or DOM-only behavior.
+- When product/version/framework is identified, immediately run `witchtrial-cve "<product>"` or `witchtrial-cve CVE-YYYY-NNNNN`; read the matched YAML as a request sample and replay with curl/Python or a single `nuclei -duc -u http://TARGET -t <yaml>` (skill `web/cve-nuclei-repro`).
 - Use `skillctl search` + `load` for the specific vuln class you observe (sqli/ssti/ssrf/jwt/etc.).
 
 ## Pitfalls

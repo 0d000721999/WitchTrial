@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"aegis-go/internal/core"
-	"aegis-go/internal/worker/native"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/worker/native"
 )
 
 // HelperPolicy defines the 4 hard gates and congestion/budget cutoffs for spawn_helper.

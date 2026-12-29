@@ -4,9 +4,9 @@ set -euo pipefail
 # Paired ablation runner for E0 (baseline) through E3 (+skills, +mcp, +helper).
 # Usage: ./scripts/run-ablation.sh [base_config] [output_root]
 
-BASE_CFG="${1:-./configs/aegis.yaml}"
+BASE_CFG="${1:-./configs/witchtrial.yaml}"
 OUT_ROOT="${2:-./ablation-runs/$(date -u +%Y%m%dT%H%M%SZ)}"
-ENGINE_BIN="${AEGIS_ENGINE_BIN:-./bin/aegis-engine}"
+ENGINE_BIN="${WITCHTRIAL_ENGINE_BIN:-./bin/witchtrial-engine}"
 
 mkdir -p "$OUT_ROOT"
 

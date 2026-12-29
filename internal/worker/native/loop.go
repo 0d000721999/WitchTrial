@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	actx "aegis-go/internal/context"
-	"aegis-go/internal/core"
-	"aegis-go/internal/memory"
-	"aegis-go/internal/platform"
+	actx "witchtrial-go/internal/context"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/memory"
+	"witchtrial-go/internal/platform"
 )
 
 type WorkerConfig struct {
@@ -485,15 +485,19 @@ func (w *Worker) executeTool(
 			}
 		}
 		repeats := stall.observe(args.Cmd, sr.ExitCode, sr.Output)
-		if repeats == 1 && sr.ExitCode == 0 && isSubstantiveCommand(args.Cmd, sr.Output) {
+		substantive := repeats == 1 && sr.ExitCode == 0 && isSubstantiveCommand(args.Cmd, sr.Output)
+		if substantive {
 			outcome.HasProgress = true
 		}
+		lowYield := stall.observeYield(substantive)
 		if repeats >= w.cfg.LoopGuard.RepeatErrorHandoffAt {
-			text += "\n[STALL GUARD] Repeated identical failure/no-progress threshold reached; forcing epoch handoff."
+			text += "\n[STALL GUARD] Repeated identical or oscillating failure/no-progress threshold reached; forcing epoch handoff."
 			return text, toolControl{stalled: true}
 		}
 		if repeats >= w.cfg.LoopGuard.RepeatErrorNudgeAt {
-			text += "\n[STALL GUARD] Same error/output repeated; change strategy, inspect episodes.log/artifacts, or call handoff."
+			text += "\n[STALL GUARD] Same error/output repeated or oscillating; change strategy, inspect episodes.log/artifacts, or call handoff."
+		} else if lowYield >= 8 && (lowYield-8)%4 == 0 {
+			text += fmt.Sprintf("\n[BUDGET CHECKPOINT] %d consecutive low-yield/failing steps. Stop minor parameter tweaks: summarize dead ends, consult skillctl for an alternative attack vector, or pivot strategy.", lowYield)
 		}
 		return text, toolControl{}
 
@@ -704,7 +708,7 @@ func (w *Worker) rotateEpoch(
 			SystemPrompt:   w.prefix.SystemPrompt,
 			Tools:          w.tools,
 			Messages:       compactMsgs,
-			MaxTokens:      1024,
+			MaxTokens:      1536,
 			Temperature:    0.1,
 			PrefixCacheKey: w.prefixCacheKey(p.Challenge.UniqueCode),
 		})
@@ -841,7 +845,7 @@ func (w *Worker) prefixCacheKey(challengeID string) string {
 	if w.cfg.PrefixCacheKey != "" {
 		return w.cfg.PrefixCacheKey
 	}
-	return "aegis-" + challengeID
+	return "witchtrial-" + challengeID
 }
 
 func formatChallengeHeader(c platform.Challenge, inst platform.StartedInstance, ledger *memory.Ledger, environmentNote string) string {
@@ -874,7 +878,7 @@ func formatChallengeHeader(c platform.Challenge, inst platform.StartedInstance, 
 
 func buildFallbackHandoff(ledger *memory.Ledger, epoch int, reason string, maxChars int) string {
 	if maxChars <= 0 {
-		maxChars = 800
+		maxChars = 1600
 	}
 	if ledger == nil {
 		return actx.ClampHandoff(fmt.Sprintf("# Handoff Epoch %d (%s)\nRefer to episodes.log, facts.jsonl, and artifacts/ for verified evidence.", epoch, reason), maxChars)
@@ -1025,9 +1029,13 @@ func commandBasename(token string) string {
 	return strings.ToLower(token)
 }
 
+const stallWindowSize = 6
+
 type stallTracker struct {
-	lastFP string
-	count  int
+	lastFP        string
+	count         int
+	recentFPs     []string
+	lowYieldSteps int
 }
 
 func (s *stallTracker) observe(cmd string, exitCode int, output []byte) int {
@@ -1044,10 +1052,34 @@ func (s *stallTracker) observe(cmd string, exitCode int, output []byte) int {
 		s.lastFP = fp
 		s.count = 1
 	}
+	s.recentFPs = append(s.recentFPs, fp)
+	if len(s.recentFPs) > stallWindowSize {
+		s.recentFPs = s.recentFPs[len(s.recentFPs)-stallWindowSize:]
+	}
+	windowHits := 0
+	for _, prev := range s.recentFPs {
+		if prev == fp {
+			windowHits++
+		}
+	}
+	if windowHits > s.count {
+		return windowHits
+	}
 	return s.count
+}
+
+func (s *stallTracker) observeYield(substantive bool) int {
+	if substantive {
+		s.lowYieldSteps = 0
+		return 0
+	}
+	s.lowYieldSteps++
+	return s.lowYieldSteps
 }
 
 func (s *stallTracker) reset() {
 	s.lastFP = ""
 	s.count = 0
+	s.recentFPs = nil
+	s.lowYieldSteps = 0
 }

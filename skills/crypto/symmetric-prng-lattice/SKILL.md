@@ -2,8 +2,8 @@
 id: crypto/symmetric-prng-lattice
 title: Symmetric, PRNG, Hash & Lattice Attacks
 domain: crypto
-tags: [crypto, aes, ecb, cbc, padding-oracle, stream, nonce-reuse, prng, lcg, mt19937, lwe, lattice, hash]
-triggers: [aes, cbc, ecb, xor, keystream, nonce, lcg, random, mt19937, lwe, lattice, hash, length-extension]
+tags: [crypto, aes, ecb, cbc, cbc-mac, padding-oracle, stream, nonce-reuse, prng, lcg, mt19937, lwe, lattice, hash]
+triggers: [aes, cbc, cbc-mac, mac, ecb, xor, keystream, nonce, lcg, random, mt19937, lwe, lattice, hash, length-extension]
 summary: Attack AES block modes, stream/nonce reuse, weak PRNGs, hash constructions, and LWE/lattice challenges.
 ---
 # Symmetric, PRNG, Hash & Lattice Attacks
@@ -17,6 +17,11 @@ summary: Attack AES block modes, stream/nonce reuse, weak PRNGs, hash constructi
 - **CTR/OFB/CFB nonce reuse**: same key+nonce -> `C1 ^ C2 = P1 ^ P2`; if one plaintext known, recover the other. Also recover keystream and encrypt arbitrary plaintext.
 - **GCM nonce reuse**: leaks GHASH key and allows forgery; use known plaintext/ciphertext pairs.
 - **IV static/predictable**: check if IV repeats across sessions; CBC with fixed IV + chosen prefix can confirm.
+- **CBC-MAC forgery**:
+  - *Variable-length CBC-MAC (IV=0)*: given `T1 = MAC(M1)` and `T2 = MAC(M2)`, forge `M* = M1 || (M2[0] ^ T1) || M2[1:]` which has the same tag `T2` (ensure `M1` is block-aligned; if PKCS#7 padded, include `pad(M1)` explicitly before XORing `T1` into `M2[0]`).
+  - *Non-zero / attacker-chosen IV*: `MAC(IV, M)` with `IV' = IV ^ delta` and `M'[0] = M[0] ^ delta` produces identical tag.
+  - *Length-prefixed / "robust" CBC-MAC*: inspect exact framing (`len(M) || M` vs `M || len(M)` vs `E_k(len) || M`, byte order, bit vs byte length, and whether padding is applied before/after length). Suffix length-extension still fails if two messages share a tag; check if you can query arbitrary-length messages containing forged length blocks or exploit an IV/key-reuse oracle (`Encrypt` == `MAC` key).
+  - *Fast verification*: write a local Python prototype of the exact CBC-MAC function from source/spec first and assert your forged `(M*, T*)` passes locally before querying the remote service.
 
 ## 2. Stream Ciphers / XOR
 - Reused one-time pad: XOR ciphertexts to eliminate key, use crib-dragging (`flag{`, known plaintext) to recover message.

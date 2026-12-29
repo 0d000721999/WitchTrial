@@ -1,4 +1,4 @@
-module aegis-go
+module witchtrial-go
 
 go 1.23
 

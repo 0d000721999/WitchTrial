@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"aegis-go/internal/platform"
+	"witchtrial-go/internal/platform"
 )
 
 func TestLocalManifestLifecycle(t *testing.T) {

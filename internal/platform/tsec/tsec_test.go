@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"aegis-go/internal/platform"
+	"witchtrial-go/internal/platform"
 )
 
 func TestHealthCheck(t *testing.T) {
@@ -271,5 +271,40 @@ func TestNewValidation(t *testing.T) {
 	}
 	if _, err := New("not-a-url", "tok", nil); err == nil {
 		t.Fatal("expected error for invalid base URL")
+	}
+}
+
+func TestGetHint(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/openapi/v1/challenges/hint" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("unique_code") {
+		case "c-with-hint":
+			_, _ = w.Write([]byte(`{"unique_code":"c-with-hint","hint":"Check the CBC-MAC length block."}`))
+		case "c-null-hint":
+			_, _ = w.Write([]byte(`{"unique_code":"c-null-hint","hint":null}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"code":"challenge_not_found","message":"missing"}`))
+		}
+	}))
+	defer srv.Close()
+	src, err := NewWithOptions(Options{BaseURL: srv.URL, Token: "tok", HealthURL: srv.URL})
+	if err != nil {
+		t.Fatalf("NewWithOptions: %v", err)
+	}
+	hint, err := src.GetHint(context.Background(), "c-with-hint")
+	if err != nil || hint != "Check the CBC-MAC length block." {
+		t.Fatalf("unexpected hint=%q err=%v", hint, err)
+	}
+	hint, err = src.GetHint(context.Background(), "c-null-hint")
+	if err != nil || hint != "" {
+		t.Fatalf("expected empty hint for null, got %q err=%v", hint, err)
+	}
+	if _, err := src.GetHint(context.Background(), "c-missing"); !errors.Is(err, platform.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }

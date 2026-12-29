@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"aegis-go/internal/core"
+	"witchtrial-go/internal/core"
 )
 
 type ChallengeMetrics struct {

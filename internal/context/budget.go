@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"aegis-go/internal/memory"
+	"witchtrial-go/internal/memory"
 )
 
 type BudgetConfig struct {

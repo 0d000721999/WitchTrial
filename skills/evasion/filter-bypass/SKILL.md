@@ -45,7 +45,7 @@ summary: Bypass application-level command/keyword blacklists, PHP disable_functi
 - Path: `..%2f`, `....//`, Unicode slash, symlink.
 
 ## 6. Verification & Logging
-- Confirm code execution with a unique marker (`echo AEGIS_OK_<rand>`), not just absence of error.
+- Confirm code execution with a unique marker (`echo WITCHTRIAL_OK_<rand>`), not just absence of error.
 - Record exact bypass payload and context in `facts.jsonl`; reuse for similar endpoints in later epochs.
 
 ## Pitfalls

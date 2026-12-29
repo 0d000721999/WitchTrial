@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"aegis-go/internal/core"
+	"witchtrial-go/internal/core"
 )
 
 var ErrServerNotFound = errors.New("mcp: server not found")

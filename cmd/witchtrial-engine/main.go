@@ -14,28 +14,28 @@ import (
 	"syscall"
 	"time"
 
-	"aegis-go/internal/config"
-	actx "aegis-go/internal/context"
-	"aegis-go/internal/core"
-	"aegis-go/internal/memory"
-	"aegis-go/internal/platform"
-	"aegis-go/internal/platform/local"
-	"aegis-go/internal/platform/mock"
-	"aegis-go/internal/platform/tsec"
-	"aegis-go/internal/scheduler"
-	"aegis-go/internal/telemetry"
-	"aegis-go/internal/worker/native"
+	"witchtrial-go/internal/config"
+	actx "witchtrial-go/internal/context"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/memory"
+	"witchtrial-go/internal/platform"
+	"witchtrial-go/internal/platform/local"
+	"witchtrial-go/internal/platform/mock"
+	"witchtrial-go/internal/platform/tsec"
+	"witchtrial-go/internal/scheduler"
+	"witchtrial-go/internal/telemetry"
+	"witchtrial-go/internal/worker/native"
 )
 
 const (
-	version          = "witchtrial-engine v2.4.0"
+	version          = "witchtrial-engine v2.6.0"
 	exitCodeQuotaKey = 75
 	exitCodeConfig   = 78
 )
 
 func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
-	cfgPath := flag.String("config", defaultEngineConfigPath(), "path to aegis.yaml")
+	cfgPath := flag.String("config", defaultEngineConfigPath(), "path to witchtrial.yaml")
 	resumeDir := flag.String("resume-dir", "", "override workspace directory for resume")
 	experimentTag := flag.String("experiment", "", "optional ablation experiment tag (e.g. E0/E1/E2/E3)")
 	flag.Parse()
@@ -53,26 +53,26 @@ func main() {
 		cfg.Runtime.WorkspaceDir = *resumeDir
 	}
 	if err := ensureWritableDir(cfg.Runtime.WorkspaceDir); err != nil {
-		alt := filepath.Join(os.TempDir(), "aegis-workspace")
+		alt := filepath.Join(os.TempDir(), "witchtrial-workspace")
 		if altErr := ensureWritableDir(alt); altErr != nil {
 			exitConfig("workspace %q not writable (%v); fallback %q failed (%v)", cfg.Runtime.WorkspaceDir, err, alt, altErr)
 		}
-		fmt.Fprintf(os.Stderr, "aegis-engine: workspace %q not writable (%v); using %q\n", cfg.Runtime.WorkspaceDir, err, alt)
+		fmt.Fprintf(os.Stderr, "witchtrial-engine: workspace %q not writable (%v); using %q\n", cfg.Runtime.WorkspaceDir, err, alt)
 		cfg.Runtime.WorkspaceDir = alt
 	}
 	for _, note := range cfg.ApplyHostedGatewayRewrite() {
-		fmt.Fprintf(os.Stderr, "aegis-engine: hosted gateway rewrite: %s\n", note)
+		fmt.Fprintf(os.Stderr, "witchtrial-engine: hosted gateway rewrite: %s\n", note)
 	}
 	if err := validateHostedRuntime(cfg); err != nil {
 		exitConfig("%v", err)
 	}
-	fmt.Fprintf(os.Stderr, "aegis-engine: version=%s platform=%s workspace=%s deadline=%ds budget=%d fast=%s/%s max_tokens=%d base_url=%s deep=%s/%s max_tokens=%d base_url=%s\n",
+	fmt.Fprintf(os.Stderr, "witchtrial-engine: version=%s platform=%s workspace=%s deadline=%ds budget=%d fast=%s/%s max_tokens=%d base_url=%s deep=%s/%s max_tokens=%d base_url=%s\n",
 		version, cfg.Platform.Mode, cfg.Runtime.WorkspaceDir, cfg.Runtime.DeadlineSec, cfg.Runtime.MaxTokenBudget,
 		cfg.Models.FastTier.Protocol, cfg.Models.FastTier.Model, cfg.Models.FastTier.MaxTokens, maskEndpointURL(cfg.Models.FastTier.BaseURL),
 		cfg.Models.DeepTier.Protocol, cfg.Models.DeepTier.Model, cfg.Models.DeepTier.MaxTokens, maskEndpointURL(cfg.Models.DeepTier.BaseURL))
 	fastKey := cfg.Models.FastTier.ResolveAPIKey()
 	deepKey := cfg.Models.DeepTier.ResolveAPIKey()
-	fmt.Fprintf(os.Stderr, "aegis-engine: platform_base=%s token_present=%t fast_key_present=%t fast_key_len=%d fast_key_ascii=%t deep_key_present=%t\n",
+	fmt.Fprintf(os.Stderr, "witchtrial-engine: platform_base=%s token_present=%t fast_key_present=%t fast_key_len=%d fast_key_ascii=%t deep_key_present=%t\n",
 		maskEndpointURL(cfg.Platform.BaseURL), strings.TrimSpace(cfg.Platform.Token) != "",
 		fastKey != "", len(fastKey), isPrintableASCII(fastKey), deepKey != "")
 
@@ -86,7 +86,7 @@ func main() {
 		defer cancel()
 	}
 
-	runID := fmt.Sprintf("aegis-%d", time.Now().UTC().Unix())
+	runID := fmt.Sprintf("witchtrial-%d", time.Now().UTC().Unix())
 	rt := core.NewRuntime(core.RuntimeOptions{
 		RunID:          runID,
 		Deadline:       time.Duration(cfg.Runtime.DeadlineSec) * time.Second,
@@ -106,7 +106,7 @@ func main() {
 		shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if err := rt.Stop(shutCtx); err != nil {
-			fmt.Fprintf(os.Stderr, "aegis-engine: stop runtime: %v\n", err)
+			fmt.Fprintf(os.Stderr, "witchtrial-engine: stop runtime: %v\n", err)
 		}
 	}()
 
@@ -133,9 +133,9 @@ func main() {
 		endpoint, model, pfErr := p.Preflight(pctx)
 		cancel()
 		if pfErr != nil {
-			fmt.Fprintf(os.Stderr, "aegis-engine: model preflight warning: %v\n", pfErr)
+			fmt.Fprintf(os.Stderr, "witchtrial-engine: model preflight warning: %v\n", pfErr)
 		} else {
-			fmt.Fprintf(os.Stderr, "aegis-engine: model preflight OK endpoint=%s model=%s\n", maskEndpointURL(endpoint), model)
+			fmt.Fprintf(os.Stderr, "witchtrial-engine: model preflight OK endpoint=%s model=%s\n", maskEndpointURL(endpoint), model)
 		}
 	}
 
@@ -148,9 +148,18 @@ func main() {
 		skillsIndex = abs
 	}
 	extraEnv := []string{
-		"AEGIS_SKILLS_DIR=" + skillsDir,
-		"AEGIS_SKILLS_INDEX=" + skillsIndex,
-		"AEGIS_MCP_SOCKET=" + cfg.Hotplug.MCPSocketPath,
+		"WITCHTRIAL_SKILLS_DIR=" + skillsDir,
+		"WITCHTRIAL_SKILLS_INDEX=" + skillsIndex,
+		"WITCHTRIAL_MCP_SOCKET=" + cfg.Hotplug.MCPSocketPath,
+	}
+	if wlDir := resolveWordlistsDir(); wlDir != "" {
+		extraEnv = append(extraEnv, "WITCHTRIAL_WORDLISTS_DIR="+wlDir)
+	}
+	if cveLib := resolveCveLibDir(); cveLib != "" {
+		extraEnv = append(extraEnv, "WITCHTRIAL_CVE_LIB="+cveLib)
+	}
+	if cvePoc := resolveCvePocDir(); cvePoc != "" {
+		extraEnv = append(extraEnv, "WITCHTRIAL_CVE_POC="+cvePoc)
 	}
 	if exePath, exeErr := os.Executable(); exeErr == nil {
 		exeDir := filepath.Dir(exePath)
@@ -240,6 +249,7 @@ func main() {
 		StarvationThreshold:      time.Duration(cfg.Scheduler.StarvationThresholdSec) * time.Second,
 		MaxRoundsPerChallenge:    cfg.Scheduler.MaxRoundsPerChallenge,
 		MultiFlagProbeMultiplier: cfg.Scheduler.MultiFlagProbeMultiplier,
+		EnableHints:              cfg.Scheduler.EnableHints,
 		WorkspaceDir:             cfg.Runtime.WorkspaceDir,
 		Helper: scheduler.HelperPolicy{
 			Enabled:                 cfg.Scheduler.Helper.Enabled,
@@ -256,11 +266,11 @@ func main() {
 	_ = stateStore.UpdateTokens(snap.TotalInputTokens, snap.CachedInputTokens, snap.TotalOutputTokens)
 
 	sum := tp.Summary()
-	fmt.Fprintf(os.Stderr, "aegis-engine finished: solved=%d/%d steps=%d rotations=%d cache_hit=%.2f%%\n",
+	fmt.Fprintf(os.Stderr, "witchtrial-engine finished: solved=%d/%d steps=%d rotations=%d cache_hit=%.2f%%\n",
 		sum.SolvedCount, sum.TotalChallenges, sum.TotalSteps, sum.TotalRotations, sum.CacheHitRatio*100)
 
 	if runErr != nil {
-		fmt.Fprintf(os.Stderr, "aegis-engine error: %v\n", runErr)
+		fmt.Fprintf(os.Stderr, "witchtrial-engine error: %v\n", runErr)
 		if errors.Is(runErr, native.ErrAPIQuotaExhausted) {
 			os.Exit(exitCodeQuotaKey)
 		}
@@ -272,15 +282,77 @@ func main() {
 }
 
 func defaultEngineConfigPath() string {
-	if v := strings.TrimSpace(os.Getenv("AEGIS_CONFIG")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_CONFIG")); v != "" {
 		return v
 	}
-	for _, candidate := range []string{"./configs/aegis.yaml", "/etc/aegis/aegis.yaml"} {
+	for _, candidate := range []string{"./configs/witchtrial.yaml", "/etc/witchtrial/witchtrial.yaml"} {
 		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
 			return candidate
 		}
 	}
-	return "/etc/aegis/aegis.yaml"
+	return "/etc/witchtrial/witchtrial.yaml"
+}
+
+func resolveCveLibDir() string {
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_CVE_LIB")); v != "" {
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			if abs, err := filepath.Abs(v); err == nil {
+				return abs
+			}
+			return v
+		}
+	}
+	for _, cand := range []string{
+		"/root/nuclei-templates/http/cves",
+		"/opt/nuclei-templates/http/cves",
+		"/opt/witchtrial/nuclei-templates/http/cves",
+		"./nuclei-templates/http/cves",
+	} {
+		if st, err := os.Stat(cand); err == nil && st.IsDir() {
+			if abs, err := filepath.Abs(cand); err == nil {
+				return abs
+			}
+			return cand
+		}
+	}
+	return ""
+}
+
+func resolveCvePocDir() string {
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_CVE_POC")); v != "" {
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			if abs, err := filepath.Abs(v); err == nil {
+				return abs
+			}
+			return v
+		}
+	}
+	for _, cand := range []string{"/opt/witchtrial/cve-poc", "./cve-poc"} {
+		if st, err := os.Stat(cand); err == nil && st.IsDir() {
+			if abs, err := filepath.Abs(cand); err == nil {
+				return abs
+			}
+			return cand
+		}
+	}
+	return ""
+}
+
+func resolveWordlistsDir() string {
+	if v := strings.TrimSpace(os.Getenv("WITCHTRIAL_WORDLISTS_DIR")); v != "" {
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return v
+		}
+	}
+	for _, cand := range []string{"/opt/witchtrial/wordlists", "./wordlists"} {
+		if st, err := os.Stat(cand); err == nil && st.IsDir() {
+			if abs, err := filepath.Abs(cand); err == nil {
+				return abs
+			}
+			return cand
+		}
+	}
+	return ""
 }
 
 func ensureWritableDir(dir string) error {
@@ -325,7 +397,7 @@ func maskEndpointURL(raw string) string {
 }
 
 func exitConfig(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "aegis-engine: config error: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "witchtrial-engine: config error: "+format+"\n", args...)
 	os.Exit(exitCodeConfig)
 }
 
@@ -340,26 +412,26 @@ func validateHostedRuntime(cfg config.Config) error {
 		tier config.ModelTierConfig
 		env  string
 	}{
-		{"models.fast_tier", cfg.Models.FastTier, "AEGIS_FAST_"},
-		{"models.deep_tier", cfg.Models.DeepTier, "AEGIS_DEEP_"},
+		{"models.fast_tier", cfg.Models.FastTier, "WITCHTRIAL_FAST_"},
+		{"models.deep_tier", cfg.Models.DeepTier, "WITCHTRIAL_DEEP_"},
 	}
 	for _, item := range tiers {
 		if strings.EqualFold(strings.TrimSpace(item.tier.Protocol), "mock") {
 			continue
 		}
 		if strings.TrimSpace(item.tier.BaseURL) == "" {
-			return fmt.Errorf("%s.base_url is empty: set AEGIS_LLM_BASE_URL (or %sBASE_URL) to the converted gateway URL", item.name, item.env)
+			return fmt.Errorf("%s.base_url is empty: set WITCHTRIAL_LLM_BASE_URL (or %sBASE_URL) to the converted gateway URL", item.name, item.env)
 		}
 		parsed, parseErr := url.Parse(strings.TrimSpace(item.tier.BaseURL))
 		if parseErr != nil || parsed.Scheme == "" || parsed.Host == "" {
-			return fmt.Errorf("%s.base_url %q is invalid: set AEGIS_LLM_BASE_URL (or %sBASE_URL)", item.name, item.tier.BaseURL, item.env)
+			return fmt.Errorf("%s.base_url %q is invalid: set WITCHTRIAL_LLM_BASE_URL (or %sBASE_URL)", item.name, item.tier.BaseURL, item.env)
 		}
 		if strings.TrimSpace(item.tier.Model) == "" {
-			return fmt.Errorf("%s.model is empty: set AEGIS_LLM_MODEL (or %sMODEL)", item.name, item.env)
+			return fmt.Errorf("%s.model is empty: set WITCHTRIAL_LLM_MODEL (or %sMODEL)", item.name, item.env)
 		}
 		keyEnv := strings.TrimSpace(item.tier.APIKeyEnv)
 		if keyEnv == "" {
-			keyEnv = "AEGIS_LLM_API_KEY"
+			keyEnv = "WITCHTRIAL_LLM_API_KEY"
 		}
 		if strings.TrimSpace(item.tier.ResolveAPIKey()) == "" {
 			return fmt.Errorf("%s API key is empty: set %s", item.name, keyEnv)
@@ -398,7 +470,7 @@ func buildProvider(tier config.ModelTierConfig, fallbackModels []string) (native
 		candidates = append(candidates, fallbackModels...)
 		candidates = append(candidates, native.DefaultModelCandidates(tier.BaseURL, tier.Model)...)
 		p.SetModelCandidates(candidates)
-		fmt.Fprintf(os.Stderr, "aegis-engine: openai candidates models=%v first_gateway=%s\n",
+		fmt.Fprintf(os.Stderr, "witchtrial-engine: openai candidates models=%v first_gateway=%s\n",
 			candidates, maskEndpointURL(native.OpenAICandidateEndpoints(tier.BaseURL)[0]))
 		return p, nil
 	case "mock":
@@ -469,7 +541,7 @@ func (m *mockLLMProvider) Protocol() string { return "mock" }
 func (m *mockLLMProvider) Complete(_ context.Context, req native.CompletionRequest) (native.CompletionResponse, error) {
 	turn := len(req.Messages)
 	if turn <= 1 {
-		args, _ := json.Marshal(native.ExecShellArgs{Cmd: "echo aegis_smoke_probe"})
+		args, _ := json.Marshal(native.ExecShellArgs{Cmd: "echo witchtrial_smoke_probe"})
 		return native.CompletionResponse{
 			Message: native.Message{
 				Role: native.RoleAssistant,

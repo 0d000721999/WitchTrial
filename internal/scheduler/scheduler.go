@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"aegis-go/internal/core"
-	"aegis-go/internal/memory"
-	"aegis-go/internal/platform"
-	"aegis-go/internal/worker/native"
+	"witchtrial-go/internal/core"
+	"witchtrial-go/internal/memory"
+	"witchtrial-go/internal/platform"
+	"witchtrial-go/internal/worker/native"
 )
 
 type ChallengeState string
@@ -36,6 +36,7 @@ type Config struct {
 	StarvationThreshold      time.Duration
 	MaxRoundsPerChallenge    int
 	MultiFlagProbeMultiplier float64
+	EnableHints              bool
 	WorkspaceDir             string
 	RetryBackoffBase         time.Duration
 	Helper                   HelperPolicy
@@ -51,6 +52,7 @@ func DefaultConfig() Config {
 		StarvationThreshold:      45 * time.Minute,
 		MaxRoundsPerChallenge:    4,
 		MultiFlagProbeMultiplier: 2.0,
+		EnableHints:              true,
 		WorkspaceDir:             "./workspace",
 		RetryBackoffBase:         2 * time.Second,
 		Helper:                   DefaultHelperPolicy(),
@@ -69,6 +71,8 @@ type challengeItem struct {
 	NextEpoch       int
 	HasProgress     bool
 	ProgressScore   int
+	HintFetched     bool
+	LastStopReason  string
 	SuspendedAt     time.Time
 	NextRetryAfter  time.Time
 	OrderIndex      int
@@ -85,14 +89,15 @@ type Scheduler struct {
 	cfg        Config
 	nowFn      func() time.Time
 
-	mu              sync.Mutex
-	order           []string
-	items           map[string]*challengeItem
-	activeSlots     int
-	taskEnded       bool
-	apiBackoffUntil time.Time
-	apiErrorStreak  int
-	cond            *sync.Cond
+	mu                sync.Mutex
+	order             []string
+	items             map[string]*challengeItem
+	activeSlots       int
+	effectiveMaxSlots int
+	taskEnded         bool
+	apiBackoffUntil   time.Time
+	apiErrorStreak    int
+	cond              *sync.Cond
 }
 
 func New(
@@ -135,15 +140,16 @@ func New(
 		deepWorker = fastWorker
 	}
 	s := &Scheduler{
-		rt:         rt,
-		source:     source,
-		stateStore: stateStore,
-		fastWorker: fastWorker,
-		deepWorker: deepWorker,
-		helperExec: helperExec,
-		cfg:        cfg,
-		nowFn:      func() time.Time { return time.Now().UTC() },
-		items:      make(map[string]*challengeItem),
+		rt:                rt,
+		source:            source,
+		stateStore:        stateStore,
+		fastWorker:        fastWorker,
+		deepWorker:        deepWorker,
+		helperExec:        helperExec,
+		cfg:               cfg,
+		nowFn:             func() time.Time { return time.Now().UTC() },
+		items:             make(map[string]*challengeItem),
+		effectiveMaxSlots: cfg.MaxSlots,
 	}
 	s.cond = sync.NewCond(&s.mu)
 	return s
@@ -187,7 +193,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			if s.allTerminalLocked() {
 				break
 			}
-			if s.activeSlots >= s.cfg.MaxSlots {
+			if s.activeSlots >= s.effectiveMaxSlots {
 				s.cond.Wait()
 				continue
 			}
@@ -425,6 +431,8 @@ func (s *Scheduler) runSlot(ctx context.Context, item challengeItem, isDeep bool
 		s.markSuspended(code, item.NextEpoch, native.RunOutcome{}, err)
 		return
 	}
+
+	s.maybeFetchHint(ctx, code, ledger, &item, isDeep)
 
 	worker := s.fastWorker
 	tierName := "fast_tier"
@@ -675,6 +683,18 @@ func (s *Scheduler) startWithBackoff(ctx context.Context, code string) (platform
 		if errors.Is(err, platform.ErrNotFound) {
 			return platform.StartedInstance{}, err
 		}
+		if errors.Is(err, platform.ErrMaxActiveReached) {
+			s.mu.Lock()
+			otherRunning := s.activeSlots - 1
+			if otherRunning >= 1 && otherRunning < s.effectiveMaxSlots {
+				s.effectiveMaxSlots = otherRunning
+				fmt.Fprintf(os.Stderr, "scheduler: platform max active limit hit; adapting effective_max_slots=%d\n", s.effectiveMaxSlots)
+			}
+			s.mu.Unlock()
+			if otherRunning >= 1 {
+				return platform.StartedInstance{}, err
+			}
+		}
 		retryable := errors.Is(err, platform.ErrTaskEnded) ||
 			errors.Is(err, platform.ErrTaskNotFound) ||
 			errors.Is(err, platform.ErrResourceUnavailable) ||
@@ -807,6 +827,9 @@ func (s *Scheduler) markSuspended(code string, nextEpoch int, out native.RunOutc
 		it.HasProgress = true
 		it.ProgressScore++
 	}
+	if out.StopReason != "" {
+		it.LastStopReason = out.StopReason
+	}
 	if it.Rounds >= s.cfg.MaxRoundsPerChallenge {
 		it.State = StateAbandoned
 		s.persistLocked(it, "abandoned")
@@ -871,6 +894,79 @@ func (s *Scheduler) updateRuntimeCounts() {
 	}
 	s.mu.Unlock()
 	s.rt.SetChallengeCounts(solved, total)
+}
+
+// maybeFetchHint fetches an optional platform hint on deep rounds when a
+// challenge has stalled or made no progress, persisting it to the ledger so
+// subsequent epochs preserve it without mutating the L0 system prompt.
+func (s *Scheduler) maybeFetchHint(ctx context.Context, code string, ledger *memory.Ledger, item *challengeItem, isDeep bool) {
+	if !s.cfg.EnableHints || !isDeep || item == nil || item.HintFetched || item.Challenge.IsCompleted {
+		return
+	}
+	shouldFetch := item.Rounds >= 3 || item.LastStopReason == "stalled" || (item.Rounds >= 2 && !item.HasProgress)
+	if !shouldFetch {
+		return
+	}
+	hs, ok := s.source.(platform.HintSource)
+	if !ok {
+		return
+	}
+	hctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	hint, err := hs.GetHint(hctx, code)
+	if err != nil {
+		if errors.Is(err, platform.ErrNotFound) || errors.Is(err, platform.ErrTaskEnded) {
+			s.mu.Lock()
+			if it, exists := s.items[code]; exists {
+				it.HintFetched = true
+			}
+			s.mu.Unlock()
+			item.HintFetched = true
+		}
+		fmt.Fprintf(os.Stderr, "scheduler: challenge=%s hint fetch skipped: %v\n", code, err)
+		return
+	}
+	s.mu.Lock()
+	if it, exists := s.items[code]; exists {
+		it.HintFetched = true
+		if hint != "" && !containsString(it.Challenge.Hints, hint) {
+			it.Challenge.Hints = append(it.Challenge.Hints, hint)
+		}
+	}
+	s.mu.Unlock()
+	item.HintFetched = true
+	if hint == "" {
+		return
+	}
+	if !containsString(item.Challenge.Hints, hint) {
+		item.Challenge.Hints = append(item.Challenge.Hints, hint)
+	}
+	if ledger != nil {
+		_, _ = ledger.AppendFact(memory.FactNode{
+			Epoch:       item.NextEpoch,
+			Step:        0,
+			Kind:        memory.NodeFact,
+			Content:     "PLATFORM HINT: " + hint,
+			EvidenceRef: "platform:hint",
+		})
+	}
+	fmt.Fprintf(os.Stderr, "scheduler: challenge=%s fetched platform hint (%d chars)\n", code, len(hint))
+}
+
+func containsString(list []string, target string) bool {
+	for _, v := range list {
+		if v == target {
+			return true
+		}
+	}
+	return false
+}
+
+// EffectiveMaxSlots returns the current adaptive slot cap (for diagnostics and tests).
+func (s *Scheduler) EffectiveMaxSlots() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.effectiveMaxSlots
 }
 
 // States returns a snapshot of current challenge states (for diagnostics and tests).

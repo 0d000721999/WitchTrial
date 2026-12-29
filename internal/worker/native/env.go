@@ -11,12 +11,16 @@ import (
 // toolProbeCmd prints one available CLI per line, then a line starting with PY:
 // containing importable Python binary-analysis modules. It is executed once at
 // startup so every challenge bootstrap knows which tools are actually present.
-const toolProbeCmd = `for c in objdump readelf nm strings gdb gdb-multiarch radare2 rizin r2 r2agent patchelf qemu-x86_64 qemu-aarch64 qemu-aarch64-static seccomp-tools one_gadget ROPgadget ropper checksec strace ltrace python3 nmap socat sshpass proxychains4 chisel wsl; do command -v "$c" >/dev/null 2>&1 && printf "%s\n" "$c"; done
-printf "PY:%s\n" "$(python3 -c "import importlib.util as u; print(' '.join(m for m in ['pwn','capstone','elftools','z3','angr','lief','r2pipe','ropper','unicorn','keystone','pefile','requests','httpx','boto3','impacket'] if u.find_spec(m)))" 2>/dev/null || true)"`
+const toolProbeCmd = `for c in objdump readelf nm strings gdb gdb-multiarch radare2 rizin r2 r2agent patchelf qemu-x86_64 qemu-aarch64 qemu-aarch64-static seccomp-tools one_gadget ROPgadget ropper checksec strace ltrace python3 nmap socat sshpass proxychains4 chisel nuclei wsl; do command -v "$c" >/dev/null 2>&1 && printf "%s\n" "$c"; done
+printf "PY:%s\n" "$(python3 -c "import importlib.util as u; print(' '.join(m for m in ['pwn','capstone','elftools','z3','angr','lief','r2pipe','ropper','unicorn','keystone','pefile','requests','httpx','boto3','impacket'] if u.find_spec(m)))" 2>/dev/null || true)"
+if [ -n "$WITCHTRIAL_WORDLISTS_DIR" ] && [ -d "$WITCHTRIAL_WORDLISTS_DIR" ]; then printf "WL:%s\n" "$WITCHTRIAL_WORDLISTS_DIR"; fi
+for d in "$WITCHTRIAL_CVE_LIB" /root/nuclei-templates/http/cves /opt/witchtrial/nuclei-templates/http/cves; do if [ -n "$d" ] && [ -d "$d" ]; then printf "CVE:%s\n" "$d"; break; fi; done`
 
 type envToolSet struct {
-	available map[string]bool
-	python    []string
+	available    map[string]bool
+	python       []string
+	wordlistsDir string
+	cveLib       string
 }
 
 func (e envToolSet) has(name string) bool { return e.available[name] }
@@ -48,6 +52,14 @@ func parseEnvToolSet(text string) envToolSet {
 			set.python = strings.Fields(strings.TrimSpace(strings.TrimPrefix(line, "PY:")))
 			continue
 		}
+		if strings.HasPrefix(line, "WL:") {
+			set.wordlistsDir = strings.TrimSpace(strings.TrimPrefix(line, "WL:"))
+			continue
+		}
+		if strings.HasPrefix(line, "CVE:") {
+			set.cveLib = strings.TrimSpace(strings.TrimPrefix(line, "CVE:"))
+			continue
+		}
 		// command -v may print a path or bare name; ignore hint lines.
 		if strings.HasPrefix(strings.ToUpper(line), "[") {
 			continue
@@ -69,7 +81,7 @@ func formatEnvironmentNote(set envToolSet) string {
 		"objdump", "readelf", "nm", "strings", "gdb", "gdb-multiarch",
 		"radare2", "rizin", "r2", "patchelf", "qemu-x86_64", "qemu-aarch64",
 		"seccomp-tools", "one_gadget", "ropgadget", "ropper", "python3",
-		"nmap", "socat", "sshpass", "proxychains4", "chisel",
+		"nmap", "socat", "sshpass", "proxychains4", "chisel", "nuclei",
 	}
 	var avail, missing []string
 	for _, name := range critical {
@@ -94,6 +106,16 @@ func formatEnvironmentNote(set envToolSet) string {
 		b.WriteString("; python_modules=[")
 		b.WriteString(strings.Join(set.python, ", "))
 		b.WriteString("]")
+	}
+	if set.wordlistsDir != "" {
+		b.WriteString("; wordlists=")
+		b.WriteString(set.wordlistsDir)
+		b.WriteString(" (paths.txt, usernames.txt, passwords.txt, lfi.txt, sqli.txt)")
+	}
+	if set.cveLib != "" {
+		b.WriteString("; cve_lib=")
+		b.WriteString(set.cveLib)
+		b.WriteString(" (lookup: witchtrial-cve <product|CVE-ID>; replay: nuclei -duc -u http://TARGET -t <yaml> or curl)")
 	}
 	if set.has("wsl") {
 		b.WriteString("; WSL bridge: run Linux tools via `wsl -e <tool>` and ELF binaries via `wsl -e ./binary [args]` (relative paths inherit cwd)")

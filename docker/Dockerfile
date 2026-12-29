@@ -7,8 +7,9 @@ RUN go mod download
 COPY . .
 
 ENV CGO_ENABLED=0 GOOS=linux
-RUN go build -trimpath -ldflags="-s -w" -o /out/aegis-watchdog ./cmd/aegis-watchdog \
- && go build -trimpath -ldflags="-s -w" -o /out/aegis-engine   ./cmd/aegis-engine \
+RUN go build -trimpath -ldflags="-s -w" -o /out/witchtrial-watchdog ./cmd/witchtrial-watchdog \
+ && go build -trimpath -ldflags="-s -w" -o /out/witchtrial-engine   ./cmd/witchtrial-engine \
+ && go build -trimpath -ldflags="-s -w" -o /out/witchtrial-cve      ./cmd/witchtrial-cve \
  && go build -trimpath -ldflags="-s -w" -o /out/skillctl       ./cmd/skillctl \
  && go build -trimpath -ldflags="-s -w" -o /out/mcpd           ./cmd/mcpd \
  && go build -trimpath -ldflags="-s -w" -o /out/mcpctl         ./cmd/mcpctl
@@ -17,21 +18,24 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/aegis-watchdog ./cmd/aegis-watch
 FROM debian:bookworm-slim AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    AEGIS_SKILLS_DIR=/opt/aegis/skills \
-    AEGIS_SKILLS_INDEX=/opt/aegis/skills/index.json \
-    AEGIS_MCP_REGISTRY=/etc/aegis/mcp-registry.yaml \
-    AEGIS_MCP_SOCKET=/run/aegis/mcpd.sock \
-    AEGIS_CONFIG=/etc/aegis/aegis.yaml \
-    AEGIS_WORKSPACE_DIR=/var/lib/aegis/workspace \
-    AEGIS_DEADLINE_SEC=28800 \
-    AEGIS_LLM_MAX_TOKENS=16384 \
-    HOME=/var/lib/aegis \
+    WITCHTRIAL_SKILLS_DIR=/opt/witchtrial/skills \
+    WITCHTRIAL_SKILLS_INDEX=/opt/witchtrial/skills/index.json \
+    WITCHTRIAL_WORDLISTS_DIR=/opt/witchtrial/wordlists \
+    WITCHTRIAL_CVE_LIB=/root/nuclei-templates/http/cves \
+    WITCHTRIAL_CVE_POC=/opt/witchtrial/cve-poc \
+    WITCHTRIAL_MCP_REGISTRY=/etc/witchtrial/mcp-registry.yaml \
+    WITCHTRIAL_MCP_SOCKET=/run/witchtrial/mcpd.sock \
+    WITCHTRIAL_CONFIG=/etc/witchtrial/witchtrial.yaml \
+    WITCHTRIAL_WORKSPACE_DIR=/var/lib/witchtrial/workspace \
+    WITCHTRIAL_DEADLINE_SEC=28800 \
+    WITCHTRIAL_LLM_MAX_TOKENS=16384 \
+    HOME=/var/lib/witchtrial \
     TMPDIR=/tmp \
     PATH="/opt/venv/bin:/usr/local/bin:${PATH}"
 
 # Layer A: Core networking, CLI, and binary/forensics utilities
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl wget jq ripgrep fd-find git openssh-client xz-utils pkg-config \
+    ca-certificates curl wget jq ripgrep fd-find git openssh-client xz-utils pkg-config unzip \
     netcat-openbsd socat tmux file binutils xxd strace ltrace tcpdump \
     python3 python3-venv python3-pip openssl iproute2 bind9-dnsutils \
     gdb gdb-multiarch patchelf qemu-user qemu-user-static binfmt-support \
@@ -53,6 +57,14 @@ RUN set -eux; \
     install -m 0755 /tmp/upx-4.2.4-amd64_linux/upx /usr/local/bin/upx; \
     rm -rf /tmp/upx.tar.xz /tmp/upx-4.2.4-amd64_linux
 
+# Layer A3: nuclei + pinned official nuclei-templates http/cves + empty extras tree
+COPY scripts/install-nuclei-cves.sh /usr/local/bin/install-nuclei-cves.sh
+RUN chmod +x /usr/local/bin/install-nuclei-cves.sh \
+ && /usr/local/bin/install-nuclei-cves.sh \
+ && chmod 0755 /root \
+ && chmod -R a+rX,a-w /root/nuclei-templates \
+ && rm -f /usr/local/bin/install-nuclei-cves.sh
+
 # Layer B: Isolated Python virtualenv (/opt/venv)
 RUN python3 -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
@@ -65,25 +77,31 @@ RUN python3 -m venv /opt/venv \
  && gem install --no-document seccomp-tools one_gadget
 
 # Layer C & D: Read-only skills, configs, and runtime directories
-RUN mkdir -p /opt/aegis/skills /opt/aegis/wordlists /opt/aegis/data /etc/aegis /run/aegis /var/lib/aegis/workspace /var/lib/aegis/.cache \
- && chmod 0777 /var/lib/aegis /var/lib/aegis/workspace /run/aegis
-COPY skills/ /opt/aegis/skills/
-COPY configs/aegis.container.yaml /etc/aegis/aegis.yaml
-COPY configs/mcp-registry.yaml /etc/aegis/mcp-registry.yaml
+RUN mkdir -p /opt/witchtrial/skills /opt/witchtrial/wordlists /opt/witchtrial/data /opt/witchtrial/cve-poc/nuclei /etc/witchtrial /run/witchtrial /var/lib/witchtrial/workspace /var/lib/witchtrial/.cache \
+ && chmod 0777 /var/lib/witchtrial /var/lib/witchtrial/workspace /run/witchtrial
+COPY skills/ /opt/witchtrial/skills/
+COPY wordlists/ /opt/witchtrial/wordlists/
+COPY cve/ /opt/witchtrial/cve-poc/
+COPY configs/witchtrial.container.yaml /etc/witchtrial/witchtrial.yaml
+COPY configs/mcp-registry.yaml /etc/witchtrial/mcp-registry.yaml
 COPY scripts/verify-tools.sh /usr/local/bin/verify-tools.sh
 
-# Layer E: Static Aegis Go binaries
-COPY --from=builder /out/aegis-watchdog /usr/local/bin/aegis-watchdog
-COPY --from=builder /out/aegis-engine   /usr/local/bin/aegis-engine
+# Layer E: Static WitchTrial Go binaries
+COPY --from=builder /out/witchtrial-watchdog /usr/local/bin/witchtrial-watchdog
+COPY --from=builder /out/witchtrial-engine   /usr/local/bin/witchtrial-engine
+COPY --from=builder /out/witchtrial-cve      /usr/local/bin/witchtrial-cve
 COPY --from=builder /out/skillctl       /usr/local/bin/skillctl
 COPY --from=builder /out/mcpd           /usr/local/bin/mcpd
 COPY --from=builder /out/mcpctl         /usr/local/bin/mcpctl
 
 RUN chmod +x /usr/local/bin/verify-tools.sh \
- && /usr/local/bin/skillctl reindex --skills-dir /opt/aegis/skills --index /opt/aegis/skills/index.json \
- && chmod -R a-w /opt/aegis/skills \
- && /usr/local/bin/verify-tools.sh
+ && mkdir -p /var/lib/witchtrial/.config /var/lib/witchtrial/.cache \
+ && /usr/local/bin/skillctl reindex --skills-dir /opt/witchtrial/skills --index /opt/witchtrial/skills/index.json \
+ && chmod -R a-w /opt/witchtrial/skills /opt/witchtrial/wordlists /opt/witchtrial/cve-poc \
+ && chmod -R 0777 /var/lib/witchtrial \
+ && /usr/local/bin/verify-tools.sh \
+ && rm -rf /tmp/pyvex_ffi_parser_cache.* /tmp/openssl.cnf
 
-WORKDIR /var/lib/aegis/workspace
-ENTRYPOINT ["/usr/local/bin/aegis-watchdog", "--config", "/etc/aegis/aegis.yaml", "--workspace", "/var/lib/aegis/workspace"]
+WORKDIR /var/lib/witchtrial/workspace
+ENTRYPOINT ["/usr/local/bin/witchtrial-watchdog", "--config", "/etc/witchtrial/witchtrial.yaml", "--workspace", "/var/lib/witchtrial/workspace"]
 CMD []

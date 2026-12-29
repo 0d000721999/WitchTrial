@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 
-	"aegis-go/internal/core"
+	"witchtrial-go/internal/core"
 )
 
 // DefaultSystemPrompt returns the byte-frozen L0 system prompt.
@@ -31,6 +31,9 @@ Multi-Stage Targets:
 
 Memory Integrity Rule:
 Handoff notes (HANDOFF_latest.md) are degraded working memos and may omit details. Whenever any IP, port, offset, parameter, credential, or prior conclusion is uncertain, inspect episodes.log, facts.jsonl, or artifacts/ directly with rg or sed instead of guessing.
+
+CVE / Product Fingerprinting:
+- When you identify a product, version, framework, or CVE on a target, immediately run witchtrial-cve "<product>" or witchtrial-cve CVE-YYYY-NNNNN to locate the exact nuclei YAML under /root/nuclei-templates/http/cves. Treat the YAML as a request sample and replay it with curl/Python first; only run a single named template with nuclei -duc -u <target> -t <yaml> if curl replay is impractical. Never ls the whole template tree or scan the full library blindly.
 
 On-Demand Capabilities (via exec_shell, zero tool-schema changes):
 - Skills (domains: web, pwn, reverse, crypto, misc, intranet, cloud, evasion): run skillctl search "<keywords>" [--domain <d>] [--top 5] then skillctl load <skill-id> (load at most 1-2 relevant skills per phase)
