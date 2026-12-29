@@ -1,0 +1,25 @@
+socket_path: "/run/aegis/mcpd.sock"
+default_start_timeout_sec: 15
+default_stop_grace_sec: 5
+
+servers:
+  gdb-mcp:
+    command: ["/opt/venv/bin/gdb-mcp", "--stdio"]
+    idle_ttl_sec: 300
+    max_concurrent: 2
+    description: "Persistent GDB dynamic debugging session"
+  rizin-mcp:
+    command: ["/opt/venv/bin/rizin-mcp", "--stdio"]
+    idle_ttl_sec: 300
+    max_concurrent: 2
+    description: "Persistent Rizin binary decompilation and xref session"
+  browser-mcp:
+    command: ["/usr/local/bin/browser-mcp", "--headless", "--stdio"]
+    idle_ttl_sec: 120
+    max_concurrent: 1
+    description: "Headless browser for dynamic DOM/JS cases only"
+  cve-search-mcp:
+    command: ["/opt/venv/bin/cve-search-mcp", "--db", "/opt/aegis/data/cve.sqlite", "--stdio"]
+    idle_ttl_sec: 180
+    max_concurrent: 3
+    description: "Offline read-only CVE and version fingerprint lookup"

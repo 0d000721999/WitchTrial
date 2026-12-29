@@ -1,0 +1,20 @@
+max_active: 3
+challenges:
+  - unique_code: local-web-01
+    title: Local Web Smoke
+    category: web
+    description: "Inspect the local target and verify flag{local_web_01}."
+    container_addr: ["127.0.0.1:18081"]
+    flags: ["flag{local_web_01}"]
+  - unique_code: local-pwn-01
+    title: Local Pwn Smoke
+    category: pwn
+    description: "Inspect the local binary and verify flag{local_pwn_01}."
+    container_addr: ["127.0.0.1:18082"]
+    flags: ["flag{local_pwn_01}"]
+  - unique_code: local-rev-01
+    title: Local Reverse Smoke
+    category: reverse
+    description: "Inspect the local binary and verify flag{local_rev_01}."
+    container_addr: ["127.0.0.1:18083"]
+    flags: ["flag{local_rev_01}"]

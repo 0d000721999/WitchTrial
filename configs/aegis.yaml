@@ -1,0 +1,65 @@
+runtime:
+  workspace_dir: "./workspace"
+  deadline_sec: 28800
+  graceful_shutdown_sec: 90
+  max_token_budget: 1000000000
+
+platform:
+  mode: "local" # local | mock | tsec
+  local_manifest: "./configs/local-challenges.yaml"
+
+models:
+  fast_tier:
+    protocol: "anthropic" # anthropic | openai | mock
+    model: "claude-sonnet-4-6"
+    context_window: 200000
+    max_tokens: 16384
+    temperature: 0.2
+  deep_tier:
+    protocol: "anthropic" # anthropic | openai | mock
+    model: "claude-opus-4-6"
+    context_window: 200000
+    max_tokens: 16384
+    temperature: 0.2
+
+context:
+  write_time_max_lines: 80
+  write_time_max_bytes: 4096
+  head_tail_lines: 30
+  sliding_bp_turn_interval: 2
+  sliding_bp_token_delta: 2048
+  epoch_soft_token_ratio: 0.65
+  epoch_hard_token_cap: 160000
+  epoch_max_steps: 40
+  handoff_max_chars: 800
+  bootstrap_recent_facts: 15
+
+scheduler:
+  max_slots: 3
+  phase1_probe_sec: 600
+  extend_slice_sec: 600
+  max_continuous_sec: 2400
+  phase2_deep_sec: 1200
+  starvation_threshold_sec: 2700
+  max_rounds_per_challenge: 4
+  multi_flag_probe_multiplier: 2.0
+  helper:
+    enabled: true
+    max_steps: 12
+    timeout_sec: 180
+    disable_below_budget_ratio: 0.10
+
+loop_guard:
+  default_cmd_timeout_sec: 60
+  max_cmd_timeout_sec: 300
+  repeat_error_nudge_at: 3
+  repeat_error_handoff_at: 6
+  max_consecutive_api_errs: 4
+
+hotplug:
+  enable_skills: true
+  enable_mcp: true
+  skills_dir: "./skills"
+  skills_index_path: "./skills/index.json"
+  mcp_socket_path: "/run/aegis/mcpd.sock"
+  mcp_registry_path: "./configs/mcp-registry.yaml"
